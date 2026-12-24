@@ -1,3 +1,67 @@
+0.3.0, measured 2026-12-24
+==========================
+
+Device: Seeed XIAO ESP32-S3 (chip rev v0.2), 240 MHz, 8 MB flash QIO 80 MHz,
+PSRAM present but not enabled. ESP-IDF v5.5.7, GCC 14.2, -Os with jdict.c -O2,
+32 KB instruction and 64 KB data cache. benchmarks/esp32s3, tests/corpus.txt
+(62 lines; the first 39 are natural sentences, the rest are stress input),
+KANA_SPOKEN|KANA_KEEP_ASCII, median of 3 runs per line, times in ms:
+
+                      natural 39       all 62
+  dictionary          median   max    p95    max   total
+  kana-44k-tiny.krd    1.02    2.11   5.15   6.20   113.0
+  kana-44k.krd         0.96    2.07   4.92   6.02   107.9
+  kana-135k.krd        1.33    2.62   7.11   8.15   149.9
+  kana-228k.krd        1.47    3.40   8.21   9.65   166.3
+0.2.0, same board, median of 9, everything -Os:
+  kana-44k-tiny.krd   11.79   26.90  68.10 126.50  1424.1
+  kana-44k.krd         8.63   19.69  47.72  84.53  1067.0
+  kana-135k.krd       13.83   26.10  78.33 108.00  1632.0
+  kana-228k.krd       14.39   33.58  78.12 130.27  1759.3
+Output identical to the host for 62/62 lines, every dictionary, three modes.
+First conversion of a line (cold cache) with 135k: median 1.68, max 8.14 ms.
+
+  bytes                          0.2.0     0.3.0
+  workspace, Standard           21,892     6,784
+  workspace, Tiny                6,020     2,348
+  reader (ESP32-S3)                228       292
+  stack of kana_convert          1,280       672   (task total less empty task;
+                                                    720 to 800 with everything -Os)
+  code and tables                8,216    17,880   (16,242 with everything -Os)
+kana_open: 0.6 to 2.0 ms.
+
+With Koyori-TTS Nano v2.0.1 (examples/KoyoriSerial): Arduino core 3.3.12,
+platform-espressif32 55.03.312-1, PSRAM 0 B, 135k. Eight texts, 38.0 s of
+speech prepared and synthesized in 15.4 s (2.46x real time), no failures.
+Kana conversion 2.0 to 10.1 ms per text. Minimum free internal heap 192,420 B.
+PCM was captured over USB and checked for length and level; nobody has listened
+to it on a speaker. 7 samples clipped in one of eight files.
+Koyori changed our は to わ in 2 of 99 converted lines (ひとはこ, はちきゅう).
+
+ESP-IDF example: built, flashed and run on the same board.
+ESP32-P4: benchmark builds with ESP-IDF v5.5.7. Not run.
+M5Unified example (examples/KoyoriNano): not built.
+
+Host: macOS arm64, Apple clang 21, Python 3.14.
+- make test, test_production.py, profile_test.py, test_numbers.py: PASS.
+- Dictionaries regenerated from the pinned originals: byte-identical.
+- 407,000 entries: read, pron, costs and contexts equal to upstream.
+- Token paths equal to the upstream C reference: corpus.txt, and 6,000 synthetic
+  sentences each for 44k, 135k, 228k and 44k-tiny. The final build was
+  rechecked on 44k-tiny and 228k: upstream finds no path for 138 of 6,000 lines
+  in each (emoji); the other 5,862 are equal.
+- Output equal to 0.2.0 for all lines that convert there, with the default
+  capacities, both profiles, 44k, 135k and 228k, all 16 old flag combinations,
+  on those sentences and on 3,000 unpunctuated lines of 128 and 384 bytes.
+- Fuzzing with ASan and UBSan: about 124,000 damaged dictionaries, no report
+  (56,000 of them with KANA_NUMBERS among the flags).
+  The same fuzzer crashes 0.2.0.
+- 63 number expressions x 4 dictionaries: PASS. They were written together with
+  the feature, so they show consistency, not an independent error rate.
+Reading accuracy against a labelled corpus has not been measured.
+
+0.2.0 history
+=============
 Host checks on Linux x86_64 GCC 14.2, C99:
 - make test: PASS, workspace 21,892 bytes.
 - Eight official-dictionary regression checks: PASS.

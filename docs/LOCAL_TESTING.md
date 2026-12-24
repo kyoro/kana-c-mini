@@ -6,7 +6,7 @@ ZIPを展開し、プロジェクトのルート（Makefileがあるフォルダ
 macOSでは未導入の場合に Xcode Command Line Tools
 (`xcode-select --install`) と Python 3 を導入する。Linuxでは
 C99 compiler (GCC/Clang), make, Python 3, git を用意する。
-GitHub CLI (gh) は公開準備時のみ必要。Macの実行環境での検証は未完了。
+GitHub CLI (gh) は公開準備時のみ必要。macOS (arm64) で検証済み。
 
 ```sh
 cd kana-c-mini
@@ -17,6 +17,8 @@ make test
 make
 python3 tests/test_production.py
 python3 tests/profile_test.py
+python3 tests/test_numbers.py
+python3 tests/run_fuzz.py
 (cd dictionaries && shasum -a 256 -c SHA256SUMS.txt)
 ./build/kana_cli dictionaries/kana-135k.krd '本日のご利用ありがとうございます。' pure
 ./build/kana_cli dictionaries/kana-135k.krd '今日は良い天気です。' koyori
@@ -31,8 +33,8 @@ as well as output. No network is required for these tests.
 Optional sanitizer build (GCC/Clang on supported hosts):
 ```sh
 make clean
-make test CFLAGS='-O1 -g -std=c99 -fno-strict-aliasing -fsanitize=address,undefined -fno-omit-frame-pointer'
-make CFLAGS='-O1 -g -std=c99 -fno-strict-aliasing -fsanitize=address,undefined -fno-omit-frame-pointer'
+make test CFLAGS='-O1 -g -std=c99 -fsanitize=address,undefined -fno-omit-frame-pointer'
+make CFLAGS='-O1 -g -std=c99 -fsanitize=address,undefined -fno-omit-frame-pointer'
 python3 tests/test_production.py
 make clean
 make
@@ -65,40 +67,59 @@ cmp repro/kana-44k-tiny.krd dictionaries/kana-44k-tiny.krd
 
 Actual C decoder parity on all entries. On macOS:
 ```sh
-cc -O2 -dynamiclib -fPIC -std=c99 -fno-strict-aliasing -Iinclude src/jdict.c -o repro/libverify.dylib
+cc -O2 -dynamiclib -fPIC -std=c99 -Iinclude src/jdict.c -o repro/libverify.dylib
 for n in 44k 135k 228k; do
   python3 tests/verify_entries.py "repro/$n/original.bin" "repro/kana-$n.krd" repro/libverify.dylib || exit 1
 done
 ```
 On Linux replace -dynamiclib with -shared and .dylib with .so. Expected total:
-407,000 exact decoded entries, 186 exact token paths. The pinned source code
+407,000 exact decoded entries, 186 exact token paths. For a much larger
+comparison, generate sentences from the dictionary itself:
+```sh
+python3 tests/make_corpus.py repro/kana-135k.krd repro/synthetic.txt 6000
+python3 tests/compare_tokens.py repro/135k/original.bin repro/kana-135k.krd repro/synthetic.txt
+```
+ The pinned source code
 baseline can be checked with `git hash-object tests/reference/jdict.c tests/reference/jdict.h tests/dict_builder.py`
 against THIRD_PARTY_NOTICES.md. The 6.8 and 13.7 MB upstream asset options exist
 but have not been validated for KRD1 in this project.
 
-## 3. Device verification (not yet performed)
+## 3. Device verification
 
-Install a supported ESP-IDF 5.x toolchain. Start with an ESP32-S3 development
-board (not a production device). From the project root:
+Done on XIAO ESP32-S3; see TEST_RESULTS.txt. **Both procedures overwrite the
+partition table, the app and the data at 0x200000.** Back up the flash first:
 
 ```sh
-cd examples/esp_idf
-idf.py set-target esp32s3
-idf.py build
-idf.py size
+esptool --port PORT read-flash 0 0x800000 backup.bin
 ```
 
-Inspect partitions and actual flash capacity first. The 4 MB example uses a
-1 MiB dictionary partition (44k). The 8 MB example reserves 2 MiB for 135k
-and 3 MiB for application code; explicitly select the proper partition file
-and Flash configuration. 228k needs at least 5 MiB for the dictionary alone.
-These examples do not provide an OTA layout. Avoid app/OTA/file system overlap.
-Only after confirming board, port, backup and partition map, follow README
-flash and parttool example. Measure RAM/stack, p50/p95/max latency and failure
-cases on actual hardware; report board, SDK, CPU clock, PSRAM, profile and
-dictionary checksum. Verify Koyori integration separately using the referenced
-version, its actual dependencies and license terms. Use test phrases under
-the backend's phoneme limit; confirm preparation and playback status.
+Benchmark, in an ESP-IDF 5.5 shell (`benchmarks/esp32s3`, 8 MB flash). run.py
+flashes, measures, and compares every output with a host build:
+
+```sh
+idf.py build
+```
+
+```sh
+python run.py --port PORT --dict kana-135k.krd
+```
+
+Koyori (`examples/KoyoriSerial`), with PlatformIO:
+
+```sh
+pio run -t upload --upload-port PORT
+```
+
+```sh
+esptool --port PORT write-flash 0x200000 ../../dictionaries/kana-135k.krd
+```
+
+```sh
+python capture.py PORT --wav-dir wav
+```
+
+Report board, SDK, CPU clock, PSRAM, profile and dictionary checksum with any
+numbers. 228k fits in 8 MB flash only without OTA.
 
 ## 4. Continue with Claude Code or Codex
 

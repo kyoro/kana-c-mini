@@ -30,6 +30,7 @@ int main(int argc,char **argv){
     fails+=check("あいうえおカキクケコ",0,0,"あいうえおかきくけこ");
     fails+=check("未知",0,KANA_UNCONVERTED,"未知");
     fails+=check("123",0,KANA_UNCONVERTED,"123");
+    fails+=check("123",KANA_NUMBERS,0,"ひゃくにじゅうさん");
     fails+=check("",0,0,"");
     fails+=check("\xff",0,KANA_EUTF8,"");
     fails+=check("\xe3\x81",0,KANA_EUTF8,"");
@@ -37,6 +38,14 @@ int main(int argc,char **argv){
     fails+=kana_convert(&r,&w,"漢字",tiny,sizeof tiny,0)!=KANA_EOUTPUT || tiny[0]!=0;
     fails+=check(longs,0,KANA_ESEGMENT,"");
     fails+=kana_open(&r,"bad!",4)!=KANA_EARG;
+    const char *k="きょうわ、よいてんきです。ほんをよむ";
+    fails+=kana_chunk(k,200)!=strlen("きょうわ、よいてんきです。");
+    fails+=kana_chunk(k,30)!=strlen("きょうわ、");
+    fails+=kana_chunk("ほんをよみました",18)!=strlen("ほんを");
+    fails+=kana_chunk("かしゅ",8)!=strlen("か");
+    fails+=kana_chunk("「はい。」と",200)!=strlen("「はい。」と");
+    fails+=kana_chunk("3.14です",200)!=strlen("3.14です");
+    fails+=kana_chunk("",200)!=0;
     printf("workspace=%zu bytes; failures=%d\n",sizeof w,fails);
     free(p);return fails?1:0;
 }

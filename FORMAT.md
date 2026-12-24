@@ -18,6 +18,12 @@ entry has 8-byte NUL-padded ASCII name, u32 offset, u32 length. Sections are
 - Optional kindex: sorted (u32 Unicode cp, u16 key tag); high bit specifies
   keyesc instead of keytab. Remaining bits are the index in the corresponding
   table. koff/eoff/moff: u16 offsets into keytab/keyesc/moratab, respectively.
-  Without these, table scanning is used.
+  moff is always written. Without the others the reader uses binary search if
+  both key tables hold only 3-byte characters in the expected order (44k), and
+  scans them otherwise.
+- louds keeps the upstream rank tables for compatibility. The reader since 0.3.0
+  does not use them. Sibling labels must be in ascending order.
 No POS strings, orig/citation forms, accent chain, or acoustic model.
-No entry pruning or cost change. Format not an untrusted-data security boundary.
+No entry pruning or cost change. The reader checks every offset
+it follows, so a damaged file gives an error or wrong readings, not an access
+outside the blob. Verify the checksum if readings matter.

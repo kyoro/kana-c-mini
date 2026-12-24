@@ -5,7 +5,7 @@
 static kana_reader_t r;
 static kana_workspace_t w;
 int main(int argc,char **argv){
-    if(argc<3 || argc>4){fprintf(stderr,"usage: kana_cli dict.bin text [spoken|pure|koyori]\n");return 2;}
+    if(argc<3 || argc>5){fprintf(stderr,"usage: kana_cli dict.krd text [read|spoken|pure|koyori] [numbers]\n");return 2;}
     FILE *f=fopen(argv[1],"rb"); if(!f){perror("dict");return 2;}
     if(fseek(f,0,SEEK_END)){fclose(f);return 2;}
     long n=ftell(f);if(n<=0 || fseek(f,0,SEEK_SET)){fclose(f);return 2;}
@@ -14,8 +14,14 @@ int main(int argc,char **argv){
     fclose(f);
     char out[4096];
     int rc=kana_open(&r,b,(size_t)n);
-    if(rc>=0 && argc==4 && strcmp(argv[3],"koyori")==0)rc=kana_koyori_prepare(&r,&w,argv[2],out,sizeof out);
-    else if(rc>=0)rc=kana_convert(&r,&w,argv[2],out,sizeof out,argc==4?(strcmp(argv[3],"pure")==0?(KANA_SPOKEN|KANA_EXPAND_LONG):KANA_SPOKEN):0);
+    unsigned flags=0;
+    if(argc>3 && strcmp(argv[3],"read")){
+        flags=KANA_SPOKEN;
+        if(!strcmp(argv[3],"pure"))flags|=KANA_EXPAND_LONG;
+        if(!strcmp(argv[3],"koyori"))flags|=KANA_KEEP_ASCII;
+    }
+    if(argc>4)flags|=KANA_NUMBERS;
+    if(rc>=0)rc=kana_convert(&r,&w,argv[2],out,sizeof out,flags);
     if(rc>=0)puts(out);
     fprintf(stderr,"status=%d\n",rc);free(b);
     return rc<0?2:(rc?1:0);

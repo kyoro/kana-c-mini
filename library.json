@@ -1,7 +1,7 @@
 {
   "name": "kana-c-mini",
-  "version": "0.2.0",
-  "description": "Compact offline Japanese reading converter with KRD1 dictionary and small Viterbi engine",
+  "version": "0.3.0",
+  "description": "Offline Japanese kanji-to-kana converter for microcontrollers. Pure C99, no heap.",
   "license": "MIT",
   "frameworks": "*",
   "platforms": [
@@ -11,5 +11,21 @@
   "build": {
     "includeDir": "include",
     "srcDir": "src"
+  },
+  "authors": [
+    {
+      "name": "Kyosuke Inoue",
+      "url": "https://github.com/kyoro",
+      "maintainer": true
+    }
+  ],
+  "headers": "kana_c.h",
+  "export": {
+    "exclude": [
+      "repro",
+      "build",
+      "tests",
+      "benchmarks"
+    ]
   }
 }

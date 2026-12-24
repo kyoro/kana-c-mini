@@ -11,7 +11,7 @@ static kana_workspace_t work;
 static esp_partition_mmap_handle_t dictionaryMap;
 static KoyoriNanoM5 speaker;
 static KoyoriNano voice;
-static char reading[256];
+static char reading[512], piece[256];
 
 static bool initDictionary() {
   const esp_partition_t *p = esp_partition_find_first(
@@ -29,19 +29,32 @@ static bool initDictionary() {
 }
 
 static bool speakJapanese(const char *text) {
-  // Short phrases only: Koyori's own frontend supports at most 64 phonemes.
   // Unknown Kanji and errors must not be sent silently to the voice engine.
-  int rc = kana_koyori_prepare(&reader, &work, text, reading, sizeof reading);
+  int rc = kana_convert(&reader, &work, text, reading, sizeof reading,
+                        KANA_SPOKEN | KANA_KEEP_ASCII | KANA_NUMBERS);
   if (rc != KANA_OK) {
     Serial.printf("Kana-C status %d: %s\n", rc, reading);
     return false;
   }
   Serial.println(reading);
-  if (!voice.prepare(reading)) {
-    Serial.printf("Koyori prepare: %s\n", voice.error());
-    return false;
+  // Koyori takes at most 64 phonemes at a time: shorten a piece if refused.
+  for (const char *p = reading; *p;) {
+    size_t n = 0;
+    for (size_t limit = 180; limit >= 45; limit -= 15) {
+      n = kana_chunk(p, limit);
+      memcpy(piece, p, n);
+      piece[n] = 0;
+      if (voice.prepare(piece)) break;
+      if (!strcmp(voice.error(), "no speech")) { piece[0] = 0; break; }
+      if (limit == 45) {
+        Serial.printf("Koyori prepare: %s\n", voice.error());
+        return false;
+      }
+    }
+    if (piece[0] && !voice.play()) return false;
+    p += n;
   }
-  return voice.play();
+  return true;
 }
 void setup() {
   Serial.begin(115200);
@@ -51,5 +64,6 @@ void setup() {
   }
   speakJapanese("こんにちは、今日は良い天気です。");
   speakJapanese("温度上昇を検知しました。");
+  speakJapanese("12月24日、午後7時30分です。");
 }
 void loop() { delay(10); }

@@ -9,9 +9,9 @@ precedence over this summary. This is a provenance checklist, not a legal opinio
 Upstream: https://github.com/ayutaz/sanoTTS-jp
 Source revision: https://github.com/ayutaz/sanoTTS-jp/tree/79fd28f71208ec9df6b80df024aded70b2f42abd
 
-The root LICENSE is the original MIT notice (Copyright (c) 2026 ayutaz).
-Retain it on copies and substantial portions; do not replace this notice
-with a new author's copyright. The following files derive from this revision:
+The root LICENSE is the upstream MIT notice (Copyright (c) 2026 ayutaz) with
+one line added for the project-specific code (Copyright (c) 2026 Kyosuke Inoue).
+Retain both on copies and substantial portions; do not remove the upstream line. The following files derive from this revision:
 
 | Local file(s) | Upstream path | Original Git blob ID |
 |---|---|---|
@@ -19,16 +19,14 @@ with a new author's copyright. The following files derive from this revision:
 | include/jdict.h (modified), tests/reference/jdict.h (baseline) | csrc/jdict.h | b3e5f606fb443b1f25c7fd6b651b9bedb420a2b5 |
 | tests/dict_builder.py (baseline) | src/saanotts_jp/jdict.py | 3d27a02587cd8e34310d7866ac4b7f554a7abbfd |
 
-Local changes include KRD1 compact reader/packer, candidate arena and small
-Viterbi changes, direct reading extraction, FE/FF fix, optional indexes, public
+Local changes include KRD1 compact reader/packer, a rewritten trie lookup and
+Viterbi search, number readings, direct reading extraction, FE/FF fix, optional indexes, public
 wrapper, tests and examples. tests/reference/kana_c.{c,h} are the project's
 earlier v0.1 wrapper, not upstream files. Preserve frozen baselines.
 
-Project-specific additions: intended code license MIT for compatibility with
-upstream. Prior to public release the actual rights holder(s) must confirm this
-grant, ownership and any additional copyright notices. Do not invent a copyright
-holder or imply ayutaz authored the new portions. MIT metadata is for library
-code, not a blanket claim about every bundled artifact.
+Project-specific additions are MIT, Copyright (c) 2026 Kyosuke Inoue. They were
+written with the help of AI coding tools (ChatGPT, Claude). Do not imply that
+ayutaz authored them. MIT covers library code, not every bundled artifact.
 
 UPSTREAM_NOTICE.md is a preserved historical upstream attribution document;
 it may refer to model, corpus and other paths absent from this project. Its
@@ -61,7 +59,8 @@ https://github.com/ayutaz/sanoTTS-jp/blob/79fd28f71208ec9df6b80df024aded70b2f42a
 ## Optional external dependency: Koyori-TTS Nano
 
 https://github.com/yossy79/Koyori-TTS-Nano (reference version v2.0.1).
-Only our integration example and documented public API usage are present.
+Only our integration examples and documented public API usage are present.
+examples/KoyoriSerial downloads Koyori from its own repository when built.
 No Koyori source, voices, weights or recordings are redistributed.
 Koyori code is described by its upstream as Apache-2.0; Koyori's model and
 voice terms are separate (Koyori Model License 2.0 / Koyori Voice Terms 1.0).

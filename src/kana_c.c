@@ -1,4 +1,4 @@
-#include "kana_c.h"
+#include "kana_num.h"
 #include <string.h>
 
 static int cp_read(const char *s, uint32_t *cp) {
@@ -146,45 +146,175 @@ static int put_token(sink_t *s,const jdict_t *d,kana_workspace_t *w,const jdict_
     }
     return 0;
 }
-static int segment(sink_t *o,const jdict_t *d,kana_workspace_t *w,const char *s,size_t n) {
-    size_t kn=sizeof w->key;
-    int rc,node;
-    if(n>KANA_MAX_SEGMENT)return KANA_ESEGMENT;
-    rc=jdict_encode_key(d,(const uint8_t *)s,n,w->key,&kn);
-    if(rc)return rc==-2?KANA_ESEGMENT:KANA_EANALYZE;
-    node=jdict_search(d,w->key,kn,w->arena,sizeof w->arena);
-    if(node<0)return node==-2?KANA_EWORK:KANA_EANALYZE;
+/* A number inside a segment. The analyzer sees a plain numeral and counter in
+ * its place, so that the words around it keep their context. */
+typedef struct {
+    const char *src;
+    uint32_t prev;
+    uint16_t begin, end;
+} span_t;
+#ifndef KANA_MAX_NUMBERS
+#define KANA_MAX_NUMBERS 6      /* per segment; more just start a new one */
+#endif
+typedef struct {
+    sink_t out;
+    const jdict_t *d;
+    kana_workspace_t *w;
+    size_t bytes, key_n;
+    unsigned spans;
+    span_t span[KANA_MAX_NUMBERS];
+} conv_t;
+
+static int put_number(void *ctx, uint32_t c) { return put_text((sink_t *)ctx, c); }
+
+static int analyze(conv_t *c, size_t from, size_t to) {
+    int node=jdict_search(c->d,c->w->key+from,to-from,c->w->arena,sizeof c->w->arena);
+    return node>=0?node:node==-2?KANA_EWORK:KANA_EANALYZE;
+}
+/* Write key[from..to) along the path that starts at node. */
+static int put_path(conv_t *c,int node,size_t from) {
+    unsigned k=0;
     while(node>=0){
         jdict_token_t t;
-        node=jdict_next(w->arena,node,&t);
-        if((rc=put_token(o,d,w,&t))<0)return rc;
+        int rc=0;
+        node=jdict_next(c->w->arena,node,&t);
+        t.begin=(uint16_t)(t.begin+from);t.end=(uint16_t)(t.end+from);
+        while(k<c->spans && c->span[k].end<=t.begin)k++;
+        if(k==c->spans || t.end<=c->span[k].begin)rc=put_token(&c->out,c->d,c->w,&t);
+        else if(t.begin==c->span[k].begin){
+            int counted,error;
+            kana_number(c->span[k].src,c->span[k].prev,c->out.flags,&counted,put_number,&c->out,&error);
+            rc=error;
+        }
+        if(rc<0)return rc;
     }
     return 0;
 }
-int kana_convert(const kana_reader_t *r,kana_workspace_t *w,const char *s,char *out,size_t cap,unsigned flags){
-    if(!out || !cap)return KANA_EARG;
-    *out=0;
-    if(!r || !r->ready || !w || !s || (flags&~(unsigned)KANA_ALL_FLAGS))return KANA_EARG;
-    sink_t o={out,cap,0,flags,0};
-    const char *p=s,*start=s;int rc=0;uint32_t prev=0;
+/* Analyze and write what has been collected. */
+static int flush(conv_t *c) {
+    int rc=0,node,crossing=0;
+    if(!c->key_n)return 0;
+    if((node=analyze(c,0,c->key_n))<0)return node;
+    if(c->spans){
+        /* A word may have swallowed part of a number (三+角 -> 三角). */
+        unsigned k=0;
+        for(int i=node;i>=0;){
+            jdict_token_t t;
+            i=jdict_next(c->w->arena,i,&t);
+            while(k<c->spans && c->span[k].end<=t.begin)k++;
+            if(k<c->spans && t.end>c->span[k].begin &&
+               (t.begin<c->span[k].begin || t.end>c->span[k].end))crossing=1;
+        }
+    }
+    if(!crossing)rc=put_path(c,node,0);
+    else {
+        /* Then analyze the text between the numbers on its own. */
+        size_t at=0;
+        for(unsigned k=0;k<=2*c->spans && rc>=0;k++){
+            size_t to=k==2*c->spans?c->key_n:k%2?c->span[k/2].end:c->span[k/2].begin;
+            if(to>at && (rc=node=analyze(c,at,to))>=0)rc=put_path(c,node,at);
+            at=to;
+        }
+    }
+    c->bytes=c->key_n=0;c->spans=0;
+    return rc;
+}
+static int collect(conv_t *c,const char *s,size_t n) {
+    size_t kn=sizeof c->w->key-c->key_n;
+    int rc;
+    if(!n)return 0;
+    if((c->bytes+=n)>KANA_MAX_SEGMENT)return KANA_ESEGMENT;
+    rc=jdict_encode_key(c->d,(const uint8_t *)s,n,c->w->key+c->key_n,&kn);
+    if(rc)return rc==-2?KANA_ESEGMENT:KANA_EANALYZE;
+    c->key_n+=kn;
+    return 0;
+}
+/* If a number starts at p, add it to the segment and set its length.
+ * Otherwise returns how many bytes to pass on as text. */
+static int collect_number(conv_t *c,const char *p,uint32_t prev,size_t *len) {
+    int counted,rc;
+    *len=kana_number(p,prev,c->out.flags,&counted,NULL,NULL,&rc);
+    if(!*len)return rc;
+    if(c->spans==KANA_MAX_NUMBERS && (rc=flush(c))<0)return rc;
+    span_t *v=&c->span[c->spans];
+    v->src=p;v->prev=prev;v->begin=(uint16_t)c->key_n;
+    if((rc=collect(c,counted?"三個":"三",counted?6:3))<0)return rc;
+    v->end=(uint16_t)c->key_n;
+    c->spans++;
+    return 0;
+}
+static int convert(conv_t *v,const char *s) {
+    const char *p=s,*start=s,*text=s;   /* no number before `text` */
+    uint32_t prev=0;
+    const unsigned flags=v->out.flags;
+    int rc;
     while(*p){
-        uint32_t c;int k=cp_read(p,&c);
-        if(k<0){rc=KANA_EUTF8;goto fail;}
+        uint32_t c;
+        int k=cp_read(p,&c);
+        if(k<0)return KANA_EUTF8;
+        if((flags&KANA_NUMBERS) && p>=text && (koyori_digit(c) || c=='-' || c==0x2212 || c==0xff0d)){
+            size_t n;
+            /* Text before the number first; harmless if it is not one. */
+            if((rc=collect(v,start,(size_t)(p-start)))<0)return rc;
+            start=p;
+            if((rc=collect_number(v,p,prev,&n))<0)return rc;
+            if(n){
+                p+=n;start=p;
+                prev=n>=3 && !memcmp(p-3,"月",3)?0x6708u:KANA_AFTER_NUMBER;
+                continue;
+            }
+            text=p+rc;
+        }
         int ascii=(flags&KANA_KEEP_ASCII) && koyori_alnum(c);
         if(ascii || delimiter(c) || ((flags&KANA_KEEP_ASCII) && c==0x5e74 && koyori_digit(prev))){
-            if(p>start && (rc=segment(&o,&r->dict,w,start,(size_t)(p-start)))<0)goto fail;
-            if((rc=put_cp(&o,ascii && c>127?c-0xfee0u:c))<0)goto fail;
+            if((rc=collect(v,start,(size_t)(p-start)))<0 || (rc=flush(v))<0)return rc;
+            if((rc=put_cp(&v->out,ascii && c>127?c-0xfee0u:c))<0)return rc;
             start=p+k;
         }
         prev=c;p+=k;
-        if((size_t)(p-start)>KANA_MAX_SEGMENT){rc=KANA_ESEGMENT;goto fail;}
+        if((size_t)(p-start)>KANA_MAX_SEGMENT)return KANA_ESEGMENT;
     }
-    if(p>start && (rc=segment(&o,&r->dict,w,start,(size_t)(p-start)))<0)goto fail;
-    return o.status;
-fail:
-    *out=0;return rc;
+    if((rc=collect(v,start,(size_t)(p-start)))<0 || (rc=flush(v))<0)return rc;
+    return v->out.status;
+}
+int kana_convert(const kana_reader_t *r,kana_workspace_t *w,const char *s,char *out,size_t cap,unsigned flags){
+    conv_t c;
+    int rc;
+    if(!out || !cap)return KANA_EARG;
+    *out=0;
+    if(!r || !r->ready || !w || !s || (flags&~(unsigned)KANA_ALL_FLAGS))return KANA_EARG;
+    c.out.out=out;c.out.cap=cap;c.out.len=0;c.out.flags=flags;c.out.status=0;
+    c.d=&r->dict;c.w=w;c.bytes=c.key_n=0;c.spans=0;
+    rc=convert(&c,s);
+    if(rc<0)*out=0;
+    return rc;
 }
 
 int kana_koyori_prepare(const kana_reader_t *r,kana_workspace_t *w,const char *s,char *out,size_t cap){
     return kana_convert(r,w,s,out,cap,KANA_SPOKEN|KANA_KEEP_ASCII);
+}
+
+size_t kana_chunk(const char *kana,size_t max_bytes){
+    size_t i=0,pause=0,particle=0,mora=0;
+    while(kana[i]){
+        uint32_t c,next;
+        int k=cp_read(kana+i,&c);
+        if(k<0)k=1;
+        if(i+(size_t)k>max_bytes)return pause?pause:particle?particle:mora?mora:i;
+        i+=(size_t)k;
+        if(cp_read(kana+i,&next)<0)next=0;
+        if(c==0x3002 || c==0xff01 || c==0xff1f || c=='!' || c=='?' || c=='\n' ||
+           (c=='.' && next<=32)){
+            /* Closing marks belong to the sentence. */
+            if(next!=0x3002 && next!=0xff01 && next!=0xff1f && next!='!' && next!='?' &&
+               next!=0x300d && next!=0x300f && next!=0xff09 && next!=')')return i;
+        }
+        if(c==0x3001 || c==0x3000 || c==' ' || (c==',' && next<=32))pause=i;
+        if(c==0x3092)particle=i;
+        /* Not before a small kana, ー, ん or っ, and not after っ. */
+        if(c!=0x3063 && next!=0x3093 && next!=0x30fc && next!=0x3063 &&
+           !(next>=0x3041 && next<=0x3049 && next%2) && next!=0x3083 && next!=0x3085 &&
+           next!=0x3087 && next!=0x308e)mora=i;
+    }
+    return i;
 }

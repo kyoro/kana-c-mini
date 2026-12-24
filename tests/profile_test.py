@@ -5,7 +5,7 @@ with tempfile.TemporaryDirectory() as tmp:
     outs=[]
     for profile in (0,1):
         exe=pathlib.Path(tmp)/str(profile)
-        subprocess.run(['gcc','-Os','-std=c99','-fno-strict-aliasing',f'-DKANA_PROFILE_TINY={profile}',f'-I{root/"include"}',str(root/'src/kana_c.c'),str(root/'src/jdict.c'),str(root/'tests/profile_probe.c'),'-o',str(exe)],check=True)
+        subprocess.run(['gcc','-Os','-std=c99',f'-DKANA_PROFILE_TINY={profile}',f'-I{root/"include"}',str(root/'src/kana_c.c'),str(root/'src/kana_num.c'),str(root/'src/jdict.c'),str(root/'tests/profile_probe.c'),'-o',str(exe)],check=True)
         out=subprocess.check_output([str(exe),str(root/'dictionaries/kana-44k-tiny.krd')],input=('\n'.join(lines)+'\n').encode()).decode().splitlines()
         print(out[0]);outs.append(out[1:])
     assert outs[0][:39]==outs[1][:39]

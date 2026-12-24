@@ -9,15 +9,16 @@ Use this as a release gate rather than a declaration that every item is done.
 - [x] Upstream source revision and three original source blob hashes recorded;
   dictionary asset names, checksums and full data notice preserved.
 - [x] Koyori optional external integration only; no model/voice/corpus assets.
-- [ ] Confirm who owns or is authorized to license the project-specific code
-  (including employer obligations if applicable). Confirm MIT grant and add
-  appropriate copyright notice without removing upstream notices.
-- [ ] Recheck upstream license and release notice at pinned revision, compare
-  downloaded notices; review any generated/new code and third-party snippets.
+- [x] Owner of the project-specific code: Kyosuke Inoue, personally, no company
+  involved (confirmed by the owner 2026-12-24). MIT line added to LICENSE next to
+  the upstream one.
+- [x] Upstream LICENSE at the pinned revision and the released dictionary notice
+  compared with the bundled copies: identical apart from the added line.
 - [ ] Ensure public source and *each* binary/dictionary artifact include full
   required notices. If publishing a combined TTS firmware, review its model,
   voice and dependency terms separately. Library manifest MIT is code-only.
-- [ ] Confirm repository name, owner, maintainer/contact, public README and
+- [x] Account: https://github.com/kyoro (repository not created yet).
+- [ ] Confirm repository name, maintainer/contact, public README and
   no claim of affiliation; check rights to name and supplied corpus.
 - [ ] Review file contents and Git history for secrets, personal details and
   unrelated assets before pushing. Never add original downloaded dictionaries,
@@ -26,16 +27,19 @@ Use this as a release gate rather than a declaration that every item is done.
 ## Engineering
 - [x] Historical Linux host tests, 407k entry comparison, 186 token path
   comparison, Tiny compatibility and sanitizer runs recorded (TEST_RESULTS.txt).
-- [ ] Run local clean host suite, Linux/macOS CI and full pinned regeneration.
-- [ ] Audit dictionary parser and malformed input handling; add fuzz/regression
-  tests. Until then describe format as trusted-input-only.
-- [ ] Build relevant ESP-IDF, Arduino and PlatformIO targets; validate target
-  memory/flash/stack and timings as documented in LOCAL_TESTING.md.
-- [ ] Verify Koyori integration with actual SDK, model and voice; no unsupported
+- [x] Local macOS host suite and full pinned regeneration.
+- [ ] Linux and macOS CI (runs only once the repository is on GitHub).
+- [x] Dictionary parser bounds-checked and fuzzed with sanitizers.
+- [x] ESP-IDF (S3 run, P4 build only) and PlatformIO/Arduino (S3 run) targets,
+  with memory, stack and timings.
+- [ ] M5Unified example built; ESP32-P4 run on hardware.
+- [x] Koyori v2.0.1 on the device, PCM captured.
+- [ ] Listened to on a speaker; no unsupported
   pronunciation, realtime, or resource guarantee.
-- [ ] For first public experimental release, explicitly scope untested target
+- [x] For first public experimental release, explicitly scope untested target
   features in README and release notes. Do not label production ready.
-- [ ] Add maintainer-selected contribution/security reporting guidance and
+- [x] CONTRIBUTING.md and SECURITY.md drafted, for the maintainer to confirm.
+- [ ] Enable private vulnerability reporting in the repository settings, and
   verify GitHub Actions dependencies/version policy. The added workflow is
   a starting host regression configuration, not a confirmed CI result.
 

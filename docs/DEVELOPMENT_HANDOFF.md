@@ -1,7 +1,7 @@
 # 開発引き継ぎ / Development handoff
 
-Status: v0.2.0 experimental prototype; host-tested, hardware and public-release
-gates remain open. This handoff contains only project-relevant context and is
+Status: v0.3.0 experimental, tested on ESP32-S3 hardware and with Koyori-TTS
+Nano; public-release gates remain open (RELEASE_CHECKLIST.md). This handoff contains only project-relevant context and is
 intended to be safe to commit to an OSS repository.
 
 ## 1. 開発の動機と経緯
@@ -21,7 +21,10 @@ Koyori-TTS Nanoのような音声合成エンジンと独立に使え、他のTT
   Tinyプロファイル、Koyori用入出力を追加。従来の文節候補、接続コスト、
   単語コスト、探索順を維持する比較テストを作成。
 - 今回: 開発エージェント向け引き継ぎとローカル検証・配布の手順を追加。
-  コアのバージョンは変更していない。公開承認や実機検証はまだない。
+  コアのバージョンは変更していない。
+- v0.3.0: 対象を ESP32-S3 / P4 の PSRAM なしに定め、出力を変えずに探索を
+  約11倍速く、RAM を約1/3にした。数の読みを任意機能として追加し、
+  実機と Koyori で検証した。
 
 The goal is a small, reusable offline Japanese text-to-reading frontend, not
 an acoustic synthesizer or a claim of perfect Japanese pronunciation.
@@ -45,11 +48,20 @@ upstream code. Do not misrepresent it as an entirely original implementation.
   compact records (~6 B typical), no POS/original form/accent strings;
   optional key/offset indexes. No additional pruning/requantization. See
   FORMAT.md for binary format. Existing upstream dictionary pruning remains.
-- Viterbi retains original cost semantics and tie order, using 16 B candidates,
-  bounded arena with signed 16-bit indices and uint16 offsets. Ensure limits
-  remain representable. No beam pruning. Inherited lookup/unknown candidate
-  caps and fixed limits must be studied rather than silently reduced.
-- Standard arena 16 KiB, max segment 384 UTF-8 bytes; Tiny 4 KiB/128 bytes.
+- Viterbi retains original cost semantics and tie order. No beam pruning. The
+  savings are exact, and any change must keep them so (compare_tokens.py):
+  - The cost into a word depends on its matrix row only, so the best predecessor
+    is computed once per position and row.
+  - What follows a node depends on its end and matrix column only, so of equal
+    ones just the cheapest is stored. List order, not node index, carries the
+    upstream tie order.
+  - An expanded node nobody points back to can never be on the path: recycled
+    by reference count, kept in the otherwise unused column field.
+  - LOUDS child numbers are position minus zeros, so rank tables are not read.
+- Numbers (src/kana_num.c, KANA_NUMBERS): the analyzer sees 三 or 三個 in place
+  of a number and counter, which keeps the context of the words around it. If a
+  word crosses that place, the text between numbers is analyzed separately.
+- Standard arena 6 KiB, max segment 384 UTF-8 bytes; Tiny 2 KiB/128 bytes.
   Compile-time settings must be identical in all translation units.
 - Reading mode is orthographic; spoken mode handles context-dependent particle
   readings and long vowels from dictionary pronunciation. Koyori mode keeps
@@ -77,10 +89,16 @@ upstream code. Do not misrepresent it as an entirely original implementation.
 | tests/compare_tokens.py | Old vs new token IDs and boundaries on corpus |
 | tests/profile_test.py, tests/test_production.py | Host profile and regression checks |
 | examples/esp_idf/ | Flash-mapped ESP-IDF example and partition tables |
+| src/kana_num.c | Number, date and counter readings |
+| tests/numbers.tsv, tests/test_numbers.py | Expected number readings |
+| tests/make_corpus.py | Synthetic stress sentences for compare_tokens.py |
+| tests/fuzz.c, tests/run_fuzz.py | Damaged dictionaries and text, with sanitizers |
+| benchmarks/esp32s3/ | Device timing, stack and host comparison |
+| examples/KoyoriSerial/ | Koyori without a speaker; PCM to WAV over USB |
 | examples/KoyoriNano/ | Optional Arduino + Koyori / M5Unified example |
 | THIRD_PARTY_NOTICES.md | Provenance, licensing and attribution boundaries |
 
-## 4. Baseline results (not device measurements)
+## 4. Baseline results of 0.2.0 (host; current results in TEST_RESULTS.txt)
 
 See TEST_RESULTS.txt for original results. Linux x86_64 GCC 14.2:
 - Fixture and 8 real-dictionary regression cases passed.
@@ -104,31 +122,13 @@ See TEST_RESULTS.txt for original results. Linux x86_64 GCC 14.2:
 
 ## 5. Next engineering tasks (in order)
 
-P0 — reproduce on local macOS/Linux, review the exact source and all licenses;
-verify original dictionary hashes and regenerate byte-identical outputs.
-Run compiler warnings/sanitizers; add reproducible CI and retain test corpus.
-Make release metadata accurate; retain upstream attribution without implying
-endorsement. Confirm copyright ownership for project-specific changes.
-P1 — build ESP-IDF 5.x on ESP32-S3 (start with 44k and a development board).
-Measure total .text/.rodata, dictionary Flash, static data, actual peak stack,
-internal SRAM and PSRAM, cycles and p50/p95/max latency per request. Compare
-indexed/nonindexed and Standard/Tiny. Check mmap, memory alignment, flash cache,
-long input and arena exhaustion. Then compile Arduino and PlatformIO samples.
-P2 — build against the pinned Koyori v2.0.1 API; validate voice.prepare/play
-return values, chunk lengths, pronunciation and memory coexistence. Measure
-actual PCM playback, allocation lifetime and watchdog/task behavior. Avoid
-putting the workspace on task stack. No model/voice assets in this repository.
-P3 — improve robustness: strict header/section/offset/length/record validation,
-integer overflow, malformed UTF-8, malformed dictionary and fuzz coverage;
-audit signed index arithmetic and aliasing. Replace unsafe type punning with
-typed/accessor-based storage if feasible, test parity. Preserve KRD1 compatibility
-or bump format with migration and tests. Treat untrusted KRD1 as unsafe until
-this is done. Consider optional user dictionary and explicit pronunciation
-overrides for proper nouns; challenge corpus for names, numbers, counters,
-dates, homographs and mixed Latin. Record error rate before modifying ranking.
-P4 — explore algorithm/packing improvements only after measurements. Prefer
-lossless costs/context compression and flash table layout changes. Do not trade
-off ambiguous-reading quality for footprint without an explicit profile choice.
+1. Measure reading accuracy on an independent labelled corpus with a compatible
+   license (names, homographs, counters, dates, mixed Latin). Every quality
+   change needs this number first; today there is none.
+2. Listen on a real speaker, build the M5Unified example, run on ESP32-P4.
+3. Optional user dictionary or pronunciation overrides for proper nouns.
+4. KRD1 successor: dropping the unused rank tables saves 3 to 21 KB and denser
+   select samples would speed up lookup. Not worth a format break on its own.
 
 ## 6. Non-goals and acceptance criteria
 

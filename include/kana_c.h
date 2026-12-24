@@ -49,7 +49,12 @@ enum {
     KANA_GUESS_UNKNOWN = 2u,  /* optional single-character guessing; not guaranteed correct */
     KANA_EXPAND_LONG = 4u,    /* expand ー to the preceding kana vowel, where possible */
     KANA_KEEP_ASCII = 8u,     /* allow ASCII/fullwidth alphanumeric input for Koyori */
+    KANA_NUMBERS = 16u,       /* read Arabic numbers, dates, times and counters */
+#ifdef KANA_NO_NUMBERS        /* saves about 7 KB of code and tables */
     KANA_ALL_FLAGS = 15u
+#else
+    KANA_ALL_FLAGS = 31u
+#endif
 };
 enum {
     KANA_OK = 0,
@@ -64,7 +69,8 @@ int kana_open(kana_reader_t *r, const void *blob, size_t bytes);
 /* Input/output/workspace must not overlap. Output is NUL-terminated.
  * Negative result clears output. Nonnegative result is a bit mask.
  * ASCII whitespace and common punctuation delimit analysis segments and
- * are preserved. ー is retained unless KANA_EXPAND_LONG is set. Numeric normalization is not implemented. */
+ * are preserved. ー is retained unless KANA_EXPAND_LONG is set. Arabic numbers
+ * stay as they are, reported as KANA_UNCONVERTED, unless KANA_NUMBERS is set. */
 int kana_convert(const kana_reader_t *r, kana_workspace_t *work,
                  const char *utf8, char *out, size_t cap, unsigned flags);
 /* Koyori-ready kana with native ASCII/fullwidth alphanumeric support.
@@ -72,6 +78,11 @@ int kana_convert(const kana_reader_t *r, kana_workspace_t *work,
  * call voice.say/prepare only for accepted status. */
 int kana_koyori_prepare(const kana_reader_t *r,kana_workspace_t *work,
                         const char *utf8,char *out,size_t cap);
+/* Speech backends limit the length of one utterance. Returns how many bytes
+ * of converted text to speak next, at most max_bytes (at least 4; 0 only at
+ * the end of the text): up to the first end of a sentence, else the last
+ * pause or を, else the last mora that fits. Words are never judged. */
+size_t kana_chunk(const char *kana, size_t max_bytes);
 #ifdef __cplusplus
 }
 #endif

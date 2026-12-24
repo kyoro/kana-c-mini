@@ -25,16 +25,16 @@ new TTS model. Read these files before modifying code:
 - Test on host before proposing target changes. Record actual compiler, target,
   dictionary hash, profile, latency, memory, failures. Never call host sizes
   ESP32 measurements. No unsupported claim of perfect reading or verified hardware.
-- Treat dictionary as trusted input for now. Do not accept arbitrary downloaded
-  user data as safe before bounds/overflow validation and fuzzing.
+- Dictionaries are bounds-checked: keep it that way. Run tests/run_fuzz.py after
+  any change to src/, and check offsets where they are followed.
 - Keep private user details, credentials, generated build artifacts, model
   weights and unrelated datasets out of Git. Do not push, publish, change
   visibility, select a copyright owner, or flash a device without explicit
   approval. A suggestion to prepare for release is not approval to release.
 
 ## First task in a new local checkout
-Run `make clean && make test && make`, then `python3 tests/test_production.py`
-and `python3 tests/profile_test.py`. Check dictionary SHA256s and run the
+Run `make clean && make test && make`, then `python3 tests/test_production.py`,
+`python3 tests/profile_test.py` and `python3 tests/test_numbers.py`. Check dictionary SHA256s and run the
 CLI on Japanese sentences (see docs/LOCAL_TESTING.md).
 If a test fails, preserve diagnostics; investigate rather than weakening tests.
 Then inspect the target build and complete the release checklist. Prefer small,

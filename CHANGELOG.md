@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 — unreleased
+- About 11x faster on ESP32-S3 and a third of the RAM, with identical token
+  paths and output: no rank tables, one best predecessor per position and
+  matrix row, one node per end and matrix column, recycling of dead nodes.
+- `KANA_NUMBERS`: numbers, dates, times, units and counters. Off by default.
+- `kana_chunk()` splits converted text for backends with a length limit.
+- Text with characters outside the category table (emoji, rare kanji) is
+  converted and flagged instead of failing with `KANA_EANALYZE`.
+- Damaged dictionaries are bounds-checked; sanitizer-backed fuzzer added.
+- `kana_workspace_t` no longer has `tokens` and `surface`; `KANA_MAX_TOKENS` is
+  gone and `KANA_KEY_BYTES` is new. Encoded text over that limit, possible only
+  with long runs of characters unknown to the dictionary, is `KANA_ESEGMENT`.
+- `jdict.h`: `jdict_search`/`jdict_next` replace the token array;
+  `jdict_prefix_search`, `jdict_key_to_utf8`, `jdict_guess_read` and
+  `jdict_analyze_nocost` were removed.
+- `kana-44k-tiny.krd` gained a 394-byte mora index. KRD1 is unchanged.
+- `-fno-strict-aliasing` is no longer needed.
+- Tested on XIAO ESP32-S3, alone and with Koyori-TTS Nano v2.0.1.
+
 ## 0.2.0 — handoff preparation (no runtime version change)
 - Added shared Claude Code / Codex project instructions, development context,
   local test/regeneration guide, license provenance, release checklist and

@@ -1,6 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=c99
-SRC := src/jdict.c src/kana_c.c
+SRC := src/jdict.c src/kana_c.c src/kana_num.c
 INC := -Iinclude
 .PHONY: all test clean
 all: build/kana_cli
