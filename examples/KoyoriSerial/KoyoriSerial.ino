@@ -38,7 +38,7 @@ static bool openDictionary() {
 // Koyori takes at most 64 phonemes, silence included. Start with a generous
 // piece and shorten it only if Koyori refuses.
 static size_t prepareNext(const char *text) {
-  for (size_t limit = 180; limit >= 45; limit -= 15) {
+  for (size_t limit = 120; limit >= 45; limit -= 15) {
     size_t n = kana_chunk(text, limit);
     memcpy(chunk, text, n);
     chunk[n] = 0;

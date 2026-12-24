@@ -40,7 +40,7 @@ static bool speakJapanese(const char *text) {
   // Koyori takes at most 64 phonemes at a time: shorten a piece if refused.
   for (const char *p = reading; *p;) {
     size_t n = 0;
-    for (size_t limit = 180; limit >= 45; limit -= 15) {
+    for (size_t limit = 120; limit >= 45; limit -= 15) {
       n = kana_chunk(p, limit);
       memcpy(piece, p, n);
       piece[n] = 0;

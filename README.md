@@ -128,7 +128,7 @@ CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読�
 | [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。USB から文を送り、音声を WAV で受け取る。XIAO ESP32-S3 で確認済み |
 | [KoyoriNano](examples/KoyoriNano) | M5Unified のスピーカーで再生(ビルドと再生は未確認) |
 
-KoyoriSerial では、8 文、38.0 秒の音声を 15.4 秒で生成しました(2.46 倍速、PSRAM 不使用、内蔵ヒープの最小空き 192 KB)。
+KoyoriSerial では、8 文、38.0 秒の音声を 14.9 秒で生成しました(2.55 倍速、PSRAM 不使用、内蔵ヒープの最小空き 196 KB)。
 
 - Koyori は一度に 64 音素までです。サンプルは `kana_chunk()` で区切り、断られたら短くします。
 - Koyori 自身が「は」を助詞と推定して読み替えることがあります(「1箱」→「ひとわこ」)。99 件中 2 件で起き、この API からは止められません。
