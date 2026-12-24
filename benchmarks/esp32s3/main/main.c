@@ -12,7 +12,7 @@
 #include "freertos/task.h"
 #include "kana_c.h"
 
-#define REPEAT 9
+#define REPEAT 3
 #define STACK_BYTES 16384
 static const unsigned modes[] = {0, KANA_SPOKEN | KANA_EXPAND_LONG,
                                  KANA_SPOKEN | KANA_KEEP_ASCII};

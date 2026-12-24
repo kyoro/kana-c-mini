@@ -11,35 +11,32 @@ extern "C" {
  * All translation units must use the same profile. */
 #if defined(KANA_PROFILE_TINY) && KANA_PROFILE_TINY
 #ifndef KANA_ARENA_BYTES
-#define KANA_ARENA_BYTES (4u * 1024u)
+#define KANA_ARENA_BYTES 2048u
 #endif
 #ifndef KANA_MAX_SEGMENT
 #define KANA_MAX_SEGMENT 128u
-#endif
-#ifndef KANA_READ_BYTES
-#define KANA_READ_BYTES 256u
 #endif
 #endif
 
 /* No heap allocations in the reader. Keep this in static storage or PSRAM.
  * Rebuild the library and clients with matching values if changed. */
 #ifndef KANA_ARENA_BYTES
-#define KANA_ARENA_BYTES (16u * 1024u)
+#define KANA_ARENA_BYTES 6144u
 #endif
 #ifndef KANA_MAX_SEGMENT
 #define KANA_MAX_SEGMENT 384u
 #endif
-#ifndef KANA_MAX_TOKENS
-#define KANA_MAX_TOKENS KANA_MAX_SEGMENT
+/* Encoded text. Japanese characters take 1 to 4 bytes here and 3 in UTF-8. */
+#ifndef KANA_KEY_BYTES
+#define KANA_KEY_BYTES ((KANA_MAX_SEGMENT * 4u + 2u) / 3u)
 #endif
+/* Longest reading of one word. The bundled dictionaries need 91 bytes. */
 #ifndef KANA_READ_BYTES
-#define KANA_READ_BYTES 512u
+#define KANA_READ_BYTES 128u
 #endif
 typedef struct {
-    uint32_t arena[(KANA_ARENA_BYTES + 3u) / 4u];
-    uint8_t key[KANA_MAX_SEGMENT * 4u];
-    jdict_token_t tokens[KANA_MAX_TOKENS];
-    char surface[KANA_MAX_SEGMENT + 1u];
+    jdict_node_t arena[KANA_ARENA_BYTES / sizeof(jdict_node_t)];
+    uint8_t key[KANA_KEY_BYTES];
     char reading[KANA_READ_BYTES];
 } kana_workspace_t;
 
@@ -51,7 +48,8 @@ enum {
     KANA_SPOKEN = 1u,         /* dictionary pronunciation rather than orthographic reading */
     KANA_GUESS_UNKNOWN = 2u,  /* optional single-character guessing; not guaranteed correct */
     KANA_EXPAND_LONG = 4u,    /* expand ー to the preceding kana vowel, where possible */
-    KANA_KEEP_ASCII = 8u      /* allow ASCII/fullwidth alphanumeric input for Koyori */
+    KANA_KEEP_ASCII = 8u,     /* allow ASCII/fullwidth alphanumeric input for Koyori */
+    KANA_ALL_FLAGS = 15u
 };
 enum {
     KANA_OK = 0,

@@ -13,6 +13,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define JDICT_MAX_CATEGORIES 18   /* CharInfo.type is an 18-bit set */
+#define JDICT_MAX_KEY      8191   /* keeps path costs inside int32 */
+
 typedef struct {
     const uint8_t *blob;
     size_t         blob_len;
@@ -22,10 +25,7 @@ typedef struct {
     const uint8_t *labels;       /* ノードのラベル（1 B/node） */
     uint32_t       n_nodes;
     const uint8_t *term_bits;    /* 終端フラグ */
-    const uint8_t *rank_sup;     /* rank1 の superblock（256 bit ごと u32） */
-    const uint8_t *rank_blk;     /* 同 block（64 bit ごと u8） */
     const uint8_t *sel0;         /* select0 の標本（512 個ごと u32） */
-    uint32_t       n_sel0;
     const uint8_t *surfck;       /* 見出し語 32 個ごとの累積エントリ数 u32 */
 
     const uint8_t *counts;       /* 見出し語ごとのエントリ数 */
@@ -41,7 +41,7 @@ typedef struct {
     const uint8_t *kindex, *koff, *eoff, *moff;
     uint32_t n_kindex, n_koff, n_eoff, n_moff;
 
-    const int16_t *matrix;       /* 接続コスト（生 int16）。flat[rc_prev + lsize*lc_cur] */
+    const uint8_t *matrix;       /* 接続コスト（生 int16 LE）。flat[rc_prev + lsize*lc_cur] */
     uint16_t       lsize, rsize;
 
     /* 接続コストを**行ごとアフィン uint8** で持つ形（セクション `matrixa`。D-051 の ①）。
@@ -53,22 +53,23 @@ typedef struct {
      * 中間値は最大 255*17,342*2 = 8,844,420 で int32 に収まる。 */
     const uint8_t  *matrix_q;    /* q[rc_prev + lsize*lc_cur]（matrixa）
                                   * / q[cmap[rc_prev] + kc*rmap[lc_cur]]（matrixc） */
-    const int16_t  *matrix_lo;   /* lo[lc_cur]（matrixa） / lo[rmap[lc_cur]]（matrixc） */
-    const uint16_t *matrix_span; /* span も同様に索引する */
+    const uint8_t  *matrix_lo;   /* lo[lc_cur]（matrixa） / lo[rmap[lc_cur]]（matrixc） */
+    const uint8_t  *matrix_span; /* span も同様に索引する */
 
     /* 接続コストを**行・列クラスタ + 代表行列**で持つ形（セクション `matrixc`。M-106 §2）。
      * ⚠️ **`matrix` / `matrixa` と排他。** 3 つのうち 1 つだけが有効になる。
      * `matrix_rmap` が非 NULL なら matrixc で、`matrix_lo` / `matrix_span` / `matrix_q` は
      * **クラスタ番号で索引する**（行数 = kr、1 行の長さ = kc）。
      * 逆量子化の式は matrixa と同一（整数で閉じる。C-060）。 */
-    const uint16_t *matrix_rmap; /* lc_cur  → 行クラスタ。長さ rsize */
-    const uint16_t *matrix_cmap; /* rc_prev → 列クラスタ。長さ lsize */
+    const uint8_t *matrix_rmap;  /* lc_cur  → 行クラスタ。長さ rsize */
+    const uint8_t *matrix_cmap;  /* rc_prev → 列クラスタ。長さ lsize */
     uint16_t        matrix_kr, matrix_kc;
 
     const uint8_t *keytab;       /* NUL 区切りの文字表（1 B 符号） */
     uint32_t       keytab_len;
     const uint8_t *keyesc;       /* 同・副表 */
     uint32_t       keyesc_len;
+    uint8_t        fixed_keys;   /* 索引なしで両表とも 4 B 刻み */
     const uint8_t *moratab;      /* NUL 区切りのモーラ表（read / pron の復号） */
     uint32_t       moratab_len;
     const uint8_t *termck;       /* 512 ノードごとの累積終端数 u32 */
@@ -92,9 +93,17 @@ typedef struct {
     const uint8_t *unk;          /* 未知語エントリ（可変長） */
     uint32_t       unk_len;
     uint32_t       n_unk;
+    /* カテゴリごとの unk の先頭（バイト位置と番号）と件数。 */
+    uint16_t       unk_off[JDICT_MAX_CATEGORIES];
+    uint8_t        unk_first[JDICT_MAX_CATEGORIES], unk_count[JDICT_MAX_CATEGORIES];
 } jdict_t;
 
-typedef struct { uint32_t len; uint32_t rank; } jdict_hit_t;
+/* One lattice node, or list heads for eight key positions. */
+typedef union {
+    struct { uint32_t entry; int32_t cost; uint16_t end, col; int16_t prev, next; } v;
+    int16_t head[8];
+} jdict_node_t;
+
 /* entry の最上位ビットが立っていたら **未知語**で、下位は unk エントリの番号。 */
 #define JDICT_UNKNOWN_FLAG 0x80000000u
 
@@ -122,10 +131,6 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n);
 int jdict_encode_key(const jdict_t *d, const uint8_t *utf8, size_t n,
                   uint8_t *out, size_t *out_n);
 
-/* key[start..] の接頭辞のうち見出し語になっているものを列挙。件数を返す。 */
-int jdict_prefix_search(const jdict_t *d, const uint8_t *key, size_t key_n,
-                            size_t start, jdict_hit_t *out, int max_out);
-
 /* 見出し語 rank のエントリ範囲。 */
 void jdict_entry_range(const jdict_t *d, uint32_t rank,
                     uint32_t *first, uint32_t *count);
@@ -142,18 +147,24 @@ int16_t jdict_trans(const jdict_t *d, uint16_t rc_prev, uint16_t lc_cur);
  * ⚠️ **`char` と `charr` のどちらでも同じ値を返す**（charr_test.c がこれで突き合わせる）。 */
 uint32_t jdict_char_raw(const jdict_t *d, uint32_t cp);
 
-/* Decode a key range or dictionary reading directly. No feature CSV.
- * Reading returns byte count, or negative on invalid data / small buffer. */
-int jdict_key_to_utf8(const jdict_t *d,const uint8_t *key,size_t from,size_t to,char *out,size_t out_n);
+/* The character at key[p], p < key_n, and its encoded length. 0 if invalid. */
+uint32_t jdict_key_char(const jdict_t *d, const uint8_t *key, size_t key_n,
+                        size_t p, uint32_t *sym_bytes);
+/* Dictionary reading (spoken=0) or pronunciation (1) as UTF-8 katakana.
+ * Returns the byte count, or negative on invalid data or a small buffer. */
 int jdict_entry_read(const jdict_t *d,uint32_t entry,int spoken,char *out,size_t out_n);
-int jdict_guess_read(const jdict_t *d,const char *surface,char *out,size_t out_n);
+/* Lowest-cost entry whose surface is exactly this one character, or -1. */
+int32_t jdict_guess_entry(const jdict_t *d, const uint8_t *key, size_t key_n);
 
-/* Viterbi。arena は作業領域。返り値はトークン数、負でエラー。 */
+/* Viterbi over key. arena is a 4-byte aligned array of jdict_node_t of arena_n
+ * bytes. Returns the first node of the best path, to be walked with
+ * jdict_next until it returns a negative number; -1 no path, -2 arena full. */
+int jdict_search(const jdict_t *d, const uint8_t *key, size_t key_n,
+                 void *arena, size_t arena_n);
+int jdict_next(const void *arena, int node, jdict_token_t *out);
+
+/* The same path as an array. Returns the token count, negative on error. */
 int jdict_analyze(const jdict_t *d, const uint8_t *key, size_t key_n,
                void *arena, size_t arena_n, jdict_token_t *out, int max_out);
-
-/* 陰性対照用: 接続コストを全部 0 にして解析する（G7）。 */
-int jdict_analyze_nocost(const jdict_t *d, const uint8_t *key, size_t key_n,
-                      void *arena, size_t arena_n, jdict_token_t *out, int max_out);
 
 #endif

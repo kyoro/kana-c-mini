@@ -1,5 +1,5 @@
 CC ?= cc
-CFLAGS ?= -O2 -Wall -Wextra -std=c99 -fno-strict-aliasing
+CFLAGS ?= -O2 -Wall -Wextra -std=c99
 SRC := src/jdict.c src/kana_c.c
 INC := -Iinclude
 .PHONY: all test clean

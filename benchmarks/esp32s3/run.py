@@ -69,7 +69,7 @@ for mode, rows in results.items():
     warm = sorted(int(r[5]) for r in rows); first = sorted(int(r[4]) for r in rows)
     short = sorted(int(r[5]) for r in rows[:39])
     q = lambda v, f: v[min(len(v) - 1, int(len(v) * f))] / 1000
-    print(f'mode {mode}: host-identical {same}/{len(host)}  median-of-9 ms p50 {q(warm,.5):.2f} '
+    print(f'mode {mode}: host-identical {same}/{len(host)}  median-of-3 ms p50 {q(warm,.5):.2f} '
           f'p95 {q(warm,.95):.2f} max {warm[-1]/1000:.2f}  first-run p50 {q(first,.5):.2f} '
           f'max {first[-1]/1000:.2f}  natural-39 p50 {q(short,.5):.2f} max {short[-1]/1000:.2f}  '
           f'total {sum(warm)/1000:.1f}')

@@ -41,17 +41,21 @@ static int kana_only(uint32_t c) {
     return (c>=0x3041 && c<=0x3096) || c==0x3099 || c==0x309a ||
            c==0x309d || c==0x309e || c==0x30fc;
 }
-static int append_bytes(char *o,size_t cap,size_t *len,const char *s,size_t n) {
-    if (n >= cap-*len) return KANA_EOUTPUT;
-    memcpy(o+*len,s,n); *len+=n; o[*len]=0; return 0;
-}
-static int append_cp(char *o,size_t cap,size_t *len,uint32_t c) {
+typedef struct {
+    char *out;
+    size_t cap, len;
+    unsigned flags;
+    int status;
+} sink_t;
+static int put_cp(sink_t *s, uint32_t c) {
     char b[4]; size_t n;
     if(c<128){b[0]=(char)c;n=1;}
     else if(c<2048){b[0]=(char)(0xc0|(c>>6));b[1]=(char)(0x80|(c&63));n=2;}
     else if(c<65536){b[0]=(char)(0xe0|(c>>12));b[1]=(char)(0x80|((c>>6)&63));b[2]=(char)(0x80|(c&63));n=3;}
     else{b[0]=(char)(0xf0|(c>>18));b[1]=(char)(0x80|((c>>12)&63));b[2]=(char)(0x80|((c>>6)&63));b[3]=(char)(0x80|(c&63));n=4;}
-    return append_bytes(o,cap,len,b,n);
+    if(n>=s->cap-s->len)return KANA_EOUTPUT;
+    memcpy(s->out+s->len,b,n);s->len+=n;s->out[s->len]=0;
+    return 0;
 }
 /* For an explicitly hiragana-only representation, derive the vowel
  * from the preceding hiragana (including small kana in digraphs). */
@@ -75,31 +79,46 @@ static uint32_t previous_vowel(const char *out,size_t len) {
     }
     return 0;
 }
-static int write_text(const char *s,size_t n,char *out,size_t cap,size_t *len,int *status,int from_dictionary,unsigned flags) {
-    size_t i=0;
-    while(i<n) {
-        uint32_t c; int k=cp_read(s+i,&c);
-        if(k<0 || (size_t)k>n-i) return KANA_EUTF8;
-        if(from_dictionary && c==0x2019) { i+=(size_t)k; continue; } /* NAIST devoicing marker */
-        c=hira(c);
-        if(c==0x30fc && (flags&KANA_EXPAND_LONG)){
-            uint32_t v=previous_vowel(out,*len);
-            if(v)c=v;else *status|=KANA_UNCONVERTED;
-        }
-        if(!kana_only(c) && !delimiter(c)) {
-            int ascii=(c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z');
-            int full=(c>=0xff10 && c<=0xff19)||(c>=0xff21&&c<=0xff3a)||(c>=0xff41&&c<=0xff5a);
-            if((flags&KANA_KEEP_ASCII)&&full)c-=0xfee0;
-            else if(!((flags&KANA_KEEP_ASCII)&&ascii))*status |= KANA_UNCONVERTED;
-        }
-        int rc=append_cp(out,cap,len,c);
-        if(rc<0)return rc;
-        i+=(size_t)k;
+/* One character of a reading, or of text without one. */
+static int put_text(sink_t *s, uint32_t c) {
+    c=hira(c);
+    if(c==0x30fc && (s->flags&KANA_EXPAND_LONG)){
+        uint32_t v=previous_vowel(s->out,s->len);
+        if(v)c=v;else s->status|=KANA_UNCONVERTED;
+    }
+    if(!kana_only(c) && !delimiter(c)) {
+        if(!(s->flags&KANA_KEEP_ASCII) || !koyori_alnum(c))s->status|=KANA_UNCONVERTED;
+        else if(c>127)c-=0xfee0u;
+    }
+    return put_cp(s,c);
+}
+static int put_reading(sink_t *s, const char *p) {
+    while(*p) {
+        uint32_t c; int k=cp_read(p,&c), rc;
+        if(k<0)return KANA_EUTF8;
+        p+=k;
+        if(c==0x2019)continue; /* NAIST devoicing marker */
+        if((rc=put_text(s,c))<0)return rc;
     }
     return 0;
 }
-static int all_kana(const char *s) {
-    while(*s){uint32_t c;int k=cp_read(s,&c);if(k<0 || !kana_only(hira(c)))return 0;s+=k;}
+/* Read an unknown word character by character, if every one has an entry
+ * and it is not plain kana. Returns 1 if written, 0 if not applicable. */
+static int put_guess(sink_t *s,const jdict_t *d,kana_workspace_t *w,size_t from,size_t to) {
+    for(int pass=0;pass<2;pass++){
+        int kana=1;
+        uint32_t n;
+        for(size_t p=from;p<to;p+=n){
+            uint32_t c=jdict_key_char(d,w->key,to,p,&n);
+            int32_t e=jdict_guess_entry(d,w->key+p,n);
+            int rc;
+            kana&=kana_only(hira(c));
+            if(e<0 || jdict_entry_read(d,(uint32_t)e,1,w->reading,sizeof w->reading)<0)return 0;
+            if(pass && (rc=put_reading(s,w->reading))<0)return rc;
+        }
+        if(kana)return 0;
+    }
+    s->status|=KANA_GUESSED;
     return 1;
 }
 int kana_open(kana_reader_t *r,const void *blob,size_t bytes) {
@@ -109,55 +128,59 @@ int kana_open(kana_reader_t *r,const void *blob,size_t bytes) {
     if(jdict_open(&r->dict,(const uint8_t *)blob,bytes)<0)return KANA_EDICT;
     r->ready=1;return 0;
 }
-static int segment(const kana_reader_t *r,kana_workspace_t *w,
-                   const char *s,size_t n,char *o,size_t cap,size_t *len,unsigned flags,int *status) {
-    if(n>KANA_MAX_SEGMENT)return KANA_ESEGMENT;
+static int put_token(sink_t *s,const jdict_t *d,kana_workspace_t *w,const jdict_token_t *t) {
+    int rc;
+    uint32_t n;
+    if(!(t->entry&JDICT_UNKNOWN_FLAG)){
+        rc=jdict_entry_read(d,t->entry,(s->flags&KANA_SPOKEN)!=0,w->reading,sizeof w->reading);
+        if(rc<0)return KANA_EANALYZE;
+        if(rc>0 && strcmp(w->reading,"*"))return put_reading(s,w->reading);
+    }else if(s->flags&KANA_GUESS_UNKNOWN){
+        rc=put_guess(s,d,w,t->begin,t->end);
+        if(rc)return rc<0?rc:0;
+    }
+    for(size_t p=t->begin;p<t->end;p+=n){
+        uint32_t c=jdict_key_char(d,w->key,t->end,p,&n);
+        if(!c)return KANA_EANALYZE;
+        if((rc=put_text(s,c))<0)return rc;
+    }
+    return 0;
+}
+static int segment(sink_t *o,const jdict_t *d,kana_workspace_t *w,const char *s,size_t n) {
     size_t kn=sizeof w->key;
-    if(jdict_encode_key(&r->dict,(const uint8_t *)s,n,w->key,&kn)!=0)return KANA_EANALYZE;
-    int nt=jdict_analyze(&r->dict,w->key,kn,w->arena,sizeof w->arena,w->tokens,KANA_MAX_TOKENS);
-    if(nt<=0)return nt==-2?KANA_EWORK:KANA_EANALYZE;
-    for(int i=0;i<nt;i++){
-        const jdict_token_t *t=&w->tokens[i];
-        int rn=-1,sn=-1,dict_read=0;
-        if(!(t->entry&JDICT_UNKNOWN_FLAG)){
-            rn=jdict_entry_read(&r->dict,t->entry,(flags&KANA_SPOKEN)!=0,w->reading,sizeof w->reading);
-            if(rn<0)return KANA_EANALYZE;
-            if(rn>0 && !(rn==1 && w->reading[0]=='*'))dict_read=1;
-        }
-        if(!dict_read){
-            sn=jdict_key_to_utf8(&r->dict,w->key,t->begin,t->end,w->surface,sizeof w->surface);
-            if(sn<0)return KANA_EANALYZE;
-            if((t->entry&JDICT_UNKNOWN_FLAG) && (flags&KANA_GUESS_UNKNOWN) && !all_kana(w->surface)){
-                rn=jdict_guess_read(&r->dict,w->surface,w->reading,sizeof w->reading);
-                if(rn>=0){*status|=KANA_GUESSED;dict_read=1;}
-            }
-        }
-        int rc=write_text(dict_read?w->reading:w->surface,(size_t)(dict_read?rn:sn),o,cap,len,status,dict_read,flags);
-        if(rc<0)return rc;
+    int rc,node;
+    if(n>KANA_MAX_SEGMENT)return KANA_ESEGMENT;
+    rc=jdict_encode_key(d,(const uint8_t *)s,n,w->key,&kn);
+    if(rc)return rc==-2?KANA_ESEGMENT:KANA_EANALYZE;
+    node=jdict_search(d,w->key,kn,w->arena,sizeof w->arena);
+    if(node<0)return node==-2?KANA_EWORK:KANA_EANALYZE;
+    while(node>=0){
+        jdict_token_t t;
+        node=jdict_next(w->arena,node,&t);
+        if((rc=put_token(o,d,w,&t))<0)return rc;
     }
     return 0;
 }
 int kana_convert(const kana_reader_t *r,kana_workspace_t *w,const char *s,char *out,size_t cap,unsigned flags){
     if(!out || !cap)return KANA_EARG;
     *out=0;
-    if(!r || !r->ready || !w || !s || (flags&~15u))return KANA_EARG;
-    const char *p=s,*start=s;size_t len=0;int status=0,rc=0;uint32_t prev=0;
+    if(!r || !r->ready || !w || !s || (flags&~(unsigned)KANA_ALL_FLAGS))return KANA_EARG;
+    sink_t o={out,cap,0,flags,0};
+    const char *p=s,*start=s;int rc=0;uint32_t prev=0;
     while(*p){
         uint32_t c;int k=cp_read(p,&c);
         if(k<0){rc=KANA_EUTF8;goto fail;}
-        if(delimiter(c)||((flags&KANA_KEEP_ASCII)&&(koyori_alnum(c)||(c==0x5e74 && koyori_digit(prev))))){
-            if(p>start && (rc=segment(r,w,start,(size_t)(p-start),out,cap,&len,flags,&status))<0)goto fail;
-            if((flags&KANA_KEEP_ASCII) && koyori_alnum(c)){
-                uint32_t normalized=c>127?c-0xfee0u:c;
-                if((rc=append_cp(out,cap,&len,normalized))<0)goto fail;
-            }else if((rc=append_bytes(out,cap,&len,p,(size_t)k))<0)goto fail;
+        int ascii=(flags&KANA_KEEP_ASCII) && koyori_alnum(c);
+        if(ascii || delimiter(c) || ((flags&KANA_KEEP_ASCII) && c==0x5e74 && koyori_digit(prev))){
+            if(p>start && (rc=segment(&o,&r->dict,w,start,(size_t)(p-start)))<0)goto fail;
+            if((rc=put_cp(&o,ascii && c>127?c-0xfee0u:c))<0)goto fail;
             start=p+k;
         }
         prev=c;p+=k;
         if((size_t)(p-start)>KANA_MAX_SEGMENT){rc=KANA_ESEGMENT;goto fail;}
     }
-    if(p>start && (rc=segment(r,w,start,(size_t)(p-start),out,cap,&len,flags,&status))<0)goto fail;
-    return status;
+    if(p>start && (rc=segment(&o,&r->dict,w,start,(size_t)(p-start)))<0)goto fail;
+    return o.status;
 fail:
     *out=0;return rc;
 }

@@ -109,6 +109,10 @@ def pack(raw, index=True):
             end=old.index(0,p);new+=old[p:end+1]+b'\0';p=old.index(0,end+1)+1
         if p!=len(old):raise ValueError("bad unk")
         out['unk']=new
+    # Mora offsets are tiny and used for every output character: always kept.
+    if not index:
+        b=out['moratab'];offsets=[0]+[i+1 for i,c in enumerate(b[:-1]) if c==0]
+        out['moff']=b''.join(struct.pack('<H',i) for i in offsets)
     if index:
         # Flash-only O(log n) forward UTF-8 lookup and O(1) reverse lookup.
         allkeys=[]; tables=[]
@@ -132,7 +136,7 @@ def pack(raw, index=True):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('output',type=Path)
-    p.add_argument('--no-index',action='store_true',help='smallest Flash footprint, slower search')
+    p.add_argument('--no-index',action='store_true',help='smallest Flash footprint, no character index')
     a=p.parse_args()
     if a.output.exists():p.error('output already exists')
     blob=pack(a.input.read_bytes(),not a.no_index)

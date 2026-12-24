@@ -17,3 +17,6 @@ sdkconfig.old
 .env.*
 *.pem
 *.key
+build/
+build.log
+managed_components/

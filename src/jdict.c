@@ -3,20 +3,15 @@
  * ⚠️ 実装で必ず踏む落とし穴（K-1 §9-3 / §9-4。全部実際に踏んだ）:
  *   - 遷移コストの索引は flat[rc_prev + lsize*lc_cur]。
  *     MeCab 本家の式 (lcAttr + lsize*rcAttr) では**この辞書に合わない**（一致 0.91%）
- *   - LOUDS の子ノード番号は rank1(p)。rank1(p+1) にすると落ちずに
- *     **全部 1 文字に分割される**
+ *   - LOUDS の子ノード番号は rank1(p) = p - (p より前の 0 の数)。1 ずれると
+ *     落ちずに**全部 1 文字に分割される**
  *   - 位置ごとに 1 本だけ最良経路を残すのは Viterbi ではない。
  *     同じ位置で終わるノードでも rc が違えば後続コストが変わるので、
  *     **ノードごと**に最良の前任を持つ
  */
 #include "jdict.h"
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC optimize ("no-strict-aliasing")
-#endif
 #include <string.h>
 
-#define SUPER_BITS   256u
-#define BLOCK_BITS    64u
 #define SELECT_STEP  512u
 #define CHECKPOINT    32u
 #define TERM_CHECKPOINT 512u
@@ -47,13 +42,8 @@ static void rec_unpack(const jdict_t *d,uint32_t entry,uint16_t *cid,
     }
 }
 
-/* 入力検査（M-100）。⚠️ **JDICT_TEST_WEAK=1 で全部消える** —
- * `csrc/jdict_hard_test.c` の陽性対照が「検査を外すと壊れた blob が通る」ことを示すため。 */
-#if defined(JDICT_TEST_WEAK) && JDICT_TEST_WEAK
-#define JD_CHECK(cond, err)  ((void)0)
-#else
+/* 入力検査（M-100）。 */
 #define JD_CHECK(cond, err)  do { if (!(cond)) return (err); } while (0)
-#endif
 
 /* ---------------------------------------------------------------- 区画 */
 
@@ -83,7 +73,6 @@ static int find_sec(const uint8_t *blob, size_t n, const char *name, struct sec 
  *    引かないセクションが blob の外を指していても気づかない。
  * ⚠️ **`n` は上限であって長さではない**（端末はパーティション長を渡す）。
  *    ここで実 extent に絞り込むことで、焼き損ねた領域（0xFF）を読む窓を狭める。 */
-#if !defined(JDICT_TEST_WEAK) || !JDICT_TEST_WEAK
 static int scan_sectab(const uint8_t *blob, size_t n, size_t *end_out) {
     if (n < 8) return -1;
     uint16_t n_sec = rd16(blob + 6);
@@ -101,12 +90,15 @@ static int scan_sectab(const uint8_t *blob, size_t n, size_t *end_out) {
     *end_out = (size_t)end;
     return 0;
 }
-#endif
+
+static int unk_open(jdict_t *d);
+static int fixed_table(const uint8_t *t, uint32_t len, int sorted);
 
 int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
     struct sec s;
     /* 相互検証に使うセクション長（フィールドを増やさずここで受ける）。 */
     uint32_t records_len = 0, surfck_len = 0, termck_len = 0;
+    int unk_present = 0;
     memset(d, 0, sizeof *d);
     if (n < 8 || memcmp(blob, "KRD1", 4) != 0) return -1;
     /* KRD1 v1, compact reading dictionary. */
@@ -115,14 +107,11 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
     d->blob = blob;
     /* ⚠️ **セクション表を先に丸ごと検査する。** 通ったら blob_len は
      *    渡された n ではなく**実 extent**（M-100）。 */
-    d->blob_len = n;
-#if !defined(JDICT_TEST_WEAK) || !JDICT_TEST_WEAK
     {
         size_t end = 0;
         if (scan_sectab(blob, n, &end) != 0) return JDICT_ERR_SECTAB;
         d->blob_len = end;
     }
-#endif
 
     if (find_sec(blob, d->blob_len, "louds", &s) != 0) return -3;
     /* ⚠️ **ヘッダを読む前に長さを見る。** かつては `s.len` を一度も参照せず、
@@ -134,14 +123,16 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
     /* 導出した末尾がセクションに収まるか。64 bit で足す（各項は uint32 で、和が溢れうる）。 */
     JD_CHECK(20ull + ((uint64_t)d->louds_bitlen + 7) / 8 + d->n_nodes
              + ((uint64_t)d->n_nodes + 7) / 8 + n_sup + n_blk + n_sel <= (uint64_t)s.len, -3);
+    /* The rank tables of the upstream format are skipped: child numbers follow
+     * from the position and the zero count, see louds_child(). */
     const uint8_t *q = s.p + 20;
     d->louds_bits = q; q += (d->louds_bitlen + 7) / 8;
     d->labels     = q; q += d->n_nodes;
     d->term_bits  = q; q += (d->n_nodes + 7) / 8;
-    d->rank_sup = q; q += n_sup;
-    d->rank_blk = q; q += n_blk;
-    d->sel0     = q; d->n_sel0 = n_sel / 4;
-
+    q += n_sup; q += n_blk;
+    d->sel0       = q;
+    JD_CHECK(d->n_nodes > 0u && d->n_nodes < 0x7FFFFFFFu && d->louds_bitlen < 0xFFFFFFE0u
+             && n_sel / 4u >= (d->n_nodes - 1u) / SELECT_STEP + 1u, -3);
     if (find_sec(blob, d->blob_len, "counts", &s) != 0) return -4;
     d->counts = s.p; d->n_surfaces = s.len;
     if (find_sec(blob, d->blob_len, "surfck", &s) != 0) return -5;
@@ -210,7 +201,10 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
         d->n_unk = rd32(s.p);
         d->unk = s.p + 4;
         d->unk_len = s.len - 4;
+        unk_present = 1;
     }
+    if(!d->kindex)d->fixed_keys=(uint8_t)(fixed_table(d->keytab,d->keytab_len,0) &&
+                                          fixed_table(d->keyesc,d->keyesc_len,1));
     JD_CHECK(d->n_surfaces>0u,-4);
     JD_CHECK((uint64_t)d->n_entries*(2u+d->rec_width)==records_len,-6);
     {
@@ -236,7 +230,6 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
      * ⚠️ **長さを厳密に見る。** かつては一切見ておらず、別形式のデータを int16 と
      *    して読み進めても境界検査に当たらなかった（M-100 §1: 10/10 文が 1 文字ずつに
      *    刻まれ、それでも jdict_open は 0 を返した）。 */
-#if !defined(JDICT_TEST_WEAK) || !JDICT_TEST_WEAK
     /* ⚠️ **`matrix` / `matrixa` / `matrixc` はどれか 1 つ。2 つ以上あれば拒む。**
      *    黙って片方を選ぶと、焼き損ねた blob が「動くが読みだけ違う」形になる
      *    （M-100 で見た欠陥そのもの）。 */
@@ -258,7 +251,7 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
             /* 64 bit で組む（2*65535*65535 は uint32 に入らない）。 */
             if ((uint64_t)s.len != 4ull + 2ull * L * R) return JDICT_ERR_MATRIX;
             d->lsize = (uint16_t)L; d->rsize = (uint16_t)R;
-            d->matrix = (const int16_t *)(const void *)(s.p + 4);
+            d->matrix = s.p + 4;
         } else if (has_aff) {
             /* matrixa: lsize u16 / rsize u16 / bits u16 / reserved u16
              *          / lo i16[rsize] / span u16[rsize] / q u8[lsize*rsize] */
@@ -269,8 +262,8 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
             if ((uint64_t)sa.len != 8ull + 4ull * R + (uint64_t)L * R)
                 return JDICT_ERR_MATRIX;
             d->lsize = (uint16_t)L; d->rsize = (uint16_t)R;
-            d->matrix_lo   = (const int16_t  *)(const void *)(sa.p + 8);
-            d->matrix_span = (const uint16_t *)(const void *)(sa.p + 8 + 2u * R);
+            d->matrix_lo   = sa.p + 8;
+            d->matrix_span = sa.p + 8 + 2u * R;
             d->matrix_q    = sa.p + 8u + 4u * R;
         } else {
             /* matrixc: lsize u16 / rsize u16 / bits u16 / kr u16 / kc u16 / reserved u16
@@ -292,19 +285,18 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
                 return JDICT_ERR_MATRIX;
             d->lsize = (uint16_t)L; d->rsize = (uint16_t)R;
             d->matrix_kr = (uint16_t)kr; d->matrix_kc = (uint16_t)kc;
-            d->matrix_lo   = (const int16_t  *)(const void *)(sc.p + 12);
-            d->matrix_span = (const uint16_t *)(const void *)(sc.p + 12 + 2u * kr);
+            d->matrix_lo   = sc.p + 12;
+            d->matrix_span = sc.p + 12 + 2u * kr;
             d->matrix_q    = sc.p + 12u + 4u * kr;
-            d->matrix_rmap = (const uint16_t *)(const void *)(sc.p + 12u + 4u * kr + kr * kc);
-            d->matrix_cmap = (const uint16_t *)(const void *)
-                             (sc.p + 12u + 4u * kr + kr * kc + 2u * R);
+            d->matrix_rmap = sc.p + 12u + 4u * kr + kr * kc;
+            d->matrix_cmap = sc.p + 12u + 4u * kr + kr * kc + 2u * R;
             /* ⚠️ **写像の値域を開き時に見る。** `jdict_trans` は範囲検査なしで引くので、
              *    1 bit 壊れると代表行列の外を読む（matrixa の classes 検査と同じ形）。 */
             for (uint32_t i = 0; i < R; i++)
-                JD_CHECK(rd16((const uint8_t *)(const void *)(d->matrix_rmap + i)) < kr,
+                JD_CHECK(rd16(d->matrix_rmap + 2u * i) < kr,
                          JDICT_ERR_MATRIX);
             for (uint32_t i = 0; i < L; i++)
-                JD_CHECK(rd16((const uint8_t *)(const void *)(d->matrix_cmap + i)) < kc,
+                JD_CHECK(rd16(d->matrix_cmap + 2u * i) < kc,
                          JDICT_ERR_MATRIX);
         }
     }
@@ -316,33 +308,23 @@ int jdict_open(jdict_t *d, const uint8_t *blob, size_t n) {
         const uint8_t *c = d->classes + 4u * ci;
         JD_CHECK(rd16(c) < d->rsize && rd16(c + 2) < d->lsize, JDICT_ERR_MATRIX);
     }
-#else
-    if (find_sec(blob, n, "matrix", &s) == 0) {
-        d->lsize = rd16(s.p); d->rsize = rd16(s.p + 2);
-        d->matrix = (const int16_t *)(const void *)(s.p + 4);
-    } else if (find_sec(blob, n, "matrixa", &s) == 0) {
-        uint32_t R = rd16(s.p + 2);
-        d->lsize = rd16(s.p); d->rsize = (uint16_t)R;
-        d->matrix_lo   = (const int16_t  *)(const void *)(s.p + 8);
-        d->matrix_span = (const uint16_t *)(const void *)(s.p + 8 + 2u * R);
-        d->matrix_q    = s.p + 8u + 4u * R;
-    } else if (find_sec(blob, n, "matrixc", &s) == 0) {
-        uint32_t L = rd16(s.p), R = rd16(s.p + 2);
-        uint32_t kr = rd16(s.p + 6), kc = rd16(s.p + 8);
-        d->lsize = (uint16_t)L; d->rsize = (uint16_t)R;
-        d->matrix_kr = (uint16_t)kr; d->matrix_kc = (uint16_t)kc;
-        d->matrix_lo   = (const int16_t  *)(const void *)(s.p + 12);
-        d->matrix_span = (const uint16_t *)(const void *)(s.p + 12 + 2u * kr);
-        d->matrix_q    = s.p + 12u + 4u * kr;
-        d->matrix_rmap = (const uint16_t *)(const void *)(s.p + 12u + 4u * kr + kr * kc);
-        d->matrix_cmap = (const uint16_t *)(const void *)
-                         (s.p + 12u + 4u * kr + kr * kc + 2u * R);
-    }
-#endif
+    if (unk_present && unk_open(d) != 0) return JDICT_ERR_UNK;
     return 0;
 }
 
 /* ---------------------------------------------------------------- 鍵 */
+
+/* Without an index: are all characters 3 bytes, NUL-separated, so that entry
+ * i is at 4*i? True for the 44k tables. `sorted` additionally asks for
+ * ascending order, which allows binary search. */
+static int fixed_table(const uint8_t *t, uint32_t len, int sorted) {
+    if (len % 4u) return 0;
+    for (uint32_t i = 0; i < len; i += 4u) {
+        if (!t[i] || !t[i + 1u] || !t[i + 2u] || t[i + 3u]) return 0;
+        if (sorted && i && memcmp(t + i - 4u, t + i, 3) >= 0) return 0;
+    }
+    return 1;
+}
 
 /* NUL 区切りの表から idx 番目の項目を探す。見つからなければ -1。 */
 static int strtab_find(const uint8_t *tab, uint32_t len,
@@ -387,12 +369,21 @@ int jdict_encode_key(const jdict_t *d, const uint8_t *u, size_t n,
                 uint16_t tag=rd16(d->kindex+6u*lo+4u);
                 if(tag&0x8000u)e=tag&0x7fffu;else id=tag;
             }
+        }else if(d->fixed_keys){
+            if(cl==3u){
+                uint32_t lo=0,hi=d->keyesc_len/4u;
+                while(lo<hi){uint32_t m=lo+(hi-lo)/2u;if(memcmp(d->keyesc+4u*m,u+i,3)<0)lo=m+1u;else hi=m;}
+                if(4u*lo<d->keyesc_len && !memcmp(d->keyesc+4u*lo,u+i,3))e=(int)lo;
+                else for(uint32_t k=0;k<d->keytab_len;k+=4u)
+                    if(d->keytab[k+2u]==u[i+2u] && d->keytab[k+1u]==u[i+1u] && d->keytab[k]==u[i]){id=(int)(k/4u);break;}
+            }
         }else id=strtab_find(d->keytab,d->keytab_len,u+i,cl);
+        if (id >= 0xFE) return -1;
         if (id >= 0) {
             if (o + 1 > *out_n) return -2;
             out[o++] = (uint8_t)id;
         } else {
-            if(!d->kindex)e=strtab_find(d->keyesc,d->keyesc_len,u+i,cl);
+            if(!d->kindex && !d->fixed_keys)e=strtab_find(d->keyesc,d->keyesc_len,u+i,cl);
             if (e >= 0) {
                 if (o + 3 > *out_n) return -2;
                 out[o++] = 0xFF;
@@ -419,62 +410,96 @@ static uint32_t bit_at(const uint8_t *b, uint32_t i) {
     return (uint32_t)((b[i >> 3] >> (i & 7)) & 1);
 }
 
-static uint32_t popcnt8(uint8_t x) {
-    static const uint8_t t[16] = {0,1,1,2,1,2,2,3,1,2,2,3,2,3,3,4};
-    return (uint32_t)(t[x & 0xF] + t[x >> 4]);
+static uint32_t popcnt32(uint32_t v) {
+    v -= (v >> 1) & 0x55555555u;
+    v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+    return (((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
 }
 
-static uint32_t rank1(const jdict_t *d, uint32_t i) {
-    uint32_t r = rd32(d->rank_sup + 4u * (i / SUPER_BITS));
-    r += d->rank_blk[i / BLOCK_BITS];
-    uint32_t base = i - (i % BLOCK_BITS);
-    uint32_t j = base;
-    for (; j + 8 <= i; j += 8) r += popcnt8(d->louds_bits[j >> 3]);
-    for (; j < i; j++) r += bit_at(d->louds_bits, j);
-    return r;
+/* Bits [i, i+32) of a bit string of `bits` bits, i a multiple of 8.
+ * Positions past the end read as 0. */
+static uint32_t bits32(const uint8_t *b, uint32_t bits, uint32_t i) {
+    uint32_t bytes = (bits + 7u) / 8u, p = i >> 3;
+    if (p + 4u <= bytes) return rd32(b + p);
+    uint32_t v = 0;
+    for (uint32_t k = 0; k < 4u && p + k < bytes; k++) v |= (uint32_t)b[p + k] << (8u * k);
+    return v;
 }
 
-static uint32_t select0(const jdict_t *d, uint32_t k) {
-    uint32_t base = k / SELECT_STEP;
-    uint32_t pos = rd32(d->sel0 + 4u * base);
-    uint32_t need = k - base * SELECT_STEP;
-    while (need) { if (!bit_at(d->louds_bits, pos)) need--; pos++; }
-    while (bit_at(d->louds_bits, pos)) pos++;
-    return pos;
-}
-
-/* node の子のうちラベルが ch のもの。無ければ -1。 */
-static int32_t child_of(const jdict_t *d, uint32_t node, uint8_t ch) {
-    uint32_t p = select0(d, node) + 1;
-    while (p < d->louds_bitlen && bit_at(d->louds_bits, p)) {
-        uint32_t c = rank1(d, p);            /* ⚠️ p より前の 1 の数 */
-        if (c < d->n_nodes && d->labels[c] == ch) return (int32_t)c;
-        p++;
+/* Position of the first 0 at or after pos; at most louds_bitlen. */
+static uint32_t next0(const jdict_t *d, uint32_t pos) {
+    while (pos < d->louds_bitlen) {
+        uint32_t v = ~bits32(d->louds_bits, d->louds_bitlen, pos & ~7u) >> (pos & 7u);
+        uint32_t left = 32u - (pos & 7u);
+        if (!v) { pos += left; continue; }
+        while (!(v & 0xFFu)) { v >>= 8; pos += 8u; }
+        while (!(v & 1u)) { v >>= 1; pos++; }
+        break;
     }
-    return -1;
+    return pos < d->louds_bitlen ? pos : d->louds_bitlen;
+}
+
+/* Position of the k-th (0-based) zero; louds_bitlen if there is none. */
+static uint32_t select0(const jdict_t *d, uint32_t k) {
+    uint32_t pos = rd32(d->sel0 + 4u * (k / SELECT_STEP));
+    uint32_t need = k % SELECT_STEP;
+    if (pos >= d->louds_bitlen) return d->louds_bitlen;
+    /* The sample points at a zero. Count from its byte, including the zeros
+     * that precede it there, then finish inside one 32-bit window. */
+    uint32_t v = ~bits32(d->louds_bits, d->louds_bitlen, pos & ~7u);
+    need += popcnt32(v & ((1u << (pos & 7u)) - 1u));
+    pos &= ~7u;
+    for (;;) {
+        uint32_t c = popcnt32(v);
+        if (c > need) break;
+        need -= c; pos += 32u;
+        if (pos >= d->louds_bitlen) return d->louds_bitlen;
+        v = ~bits32(d->louds_bits, d->louds_bitlen, pos);
+    }
+    for (;;) {
+        uint32_t c = popcnt32(v & 0xFFu);
+        if (c > need) break;
+        need -= c; pos += 8u; v >>= 8;
+    }
+    while (!(v & 1u) || need--) { v >>= 1; pos++; }
+    return pos < d->louds_bitlen ? pos : d->louds_bitlen;
+}
+
+/* node の子のうちラベルが ch のもの。無ければ -1。
+ * Children are the run of 1s after the node-th zero, so the first child's
+ * number is its position minus the node+1 zeros before it: no rank table.
+ * Sibling labels are sorted (the builder adds children in key order). */
+static int32_t louds_child(const jdict_t *d, uint32_t node, uint8_t ch) {
+    uint32_t p = select0(d, node) + 1u;
+    if (p >= d->louds_bitlen || p <= node) return -1;
+    uint32_t lo = p - (node + 1u), hi = lo + (next0(d, p) - p), end;
+    if (hi > d->n_nodes) hi = d->n_nodes;
+    end = hi;
+    while (lo < hi) {
+        uint32_t m = lo + (hi - lo) / 2u;
+        if (d->labels[m] < ch) lo = m + 1u; else hi = m;
+    }
+    return lo < end && d->labels[lo] == ch ? (int32_t)lo : -1;
 }
 
 /* 前方宣言。実体は K-6 の節（索引を使う）。 */
 static uint32_t term_rank_fast(const jdict_t *d, uint32_t node);
 #define term_rank(d, node) term_rank_fast((d), (node))
 
-int jdict_prefix_search(const jdict_t *d, const uint8_t *key, size_t key_n,
-                            size_t start, jdict_hit_t *out, int max_out) {
-    int n = 0;
-    uint32_t node = 0;
-    for (size_t k = start; k < key_n; k++) {
-        int32_t nx = child_of(d, node, key[k]);
-        if (nx < 0) break;
-        node = (uint32_t)nx;
-        if (bit_at(d->term_bits, node)) {
-            if (n < max_out) {
-                out[n].len = (uint32_t)(k - start + 1);
-                out[n].rank = term_rank(d, node);
-                n++;
-            }
-        }
-    }
-    return n;
+/* Walk one key byte down the trie. Returns 0 if there is no such node. */
+static int step(const jdict_t *d, uint32_t *node, uint8_t ch) {
+    int32_t next = louds_child(d, *node, ch);
+    if (next < 0) return 0;
+    *node = (uint32_t)next;
+    return 1;
+}
+/* Entries of the word that ends at this node; count 0 if none does. */
+static uint32_t node_entries(const jdict_t *d, uint32_t node, uint32_t *count) {
+    uint32_t first = 0, rank;
+    *count = 0;
+    if (bit_at(d->term_bits, node) && (rank = term_rank(d, node)) < d->n_surfaces)
+        jdict_entry_range(d, rank, &first, count);
+    return first;
 }
 
 /* ---------------------------------------------------------------- エントリ */
@@ -486,6 +511,7 @@ void jdict_entry_range(const jdict_t *d, uint32_t rank,
     for (uint32_t j = base * CHECKPOINT; j < rank; j++) off += d->counts[j];
     *first = off;
     *count = d->counts[rank];
+    if (off > d->n_entries || *count > d->n_entries - off) *count = 0;
 }
 
 void jdict_entry_conn(const jdict_t *d,uint32_t entry,uint16_t *lc,uint16_t *rc,int16_t *wcost){
@@ -497,63 +523,24 @@ void jdict_entry_conn(const jdict_t *d,uint32_t entry,uint16_t *lc,uint16_t *rc,
 /* ------------------------------------------------- K-6: 素性の復元 */
 
 /* 前方宣言（実体は下の「未知語」節にある）。 */
-static size_t cp_to_utf8(uint32_t cp, char *out);
 static const uint8_t *strtab_at(const uint8_t *tab, uint32_t len, int idx,
                                 uint32_t *out_len);
-static uint32_t key_codepoint(const jdict_t *d, const uint8_t *key, size_t p,
-                              uint32_t *sym_bytes);
-
-#define REC_FLAG_ORIG_EQ_SURFACE 0x01u
-#define REC_FLAG_READ_EQ_PRON    0x02u
+static uint32_t key_codepoint(const jdict_t *d, const uint8_t *key, size_t key_n,
+                              size_t p, uint32_t *sym_bytes);
 
 /* node より前の終端の数。⚠️ **索引が無いと O(n) 走査**（K-6 以前の実装）。 */
 static uint32_t term_rank_fast(const jdict_t *d, uint32_t node) {
-    if (!d->termck) {
-        uint32_t r = 0;
-        for (uint32_t i = 0; i < node; i++) r += bit_at(d->term_bits, i);
-        return r;
-    }
-    uint32_t base = node / TERM_CHECKPOINT;
-    uint32_t r = rd32(d->termck + 4u * base);
-    uint32_t i=base*TERM_CHECKPOINT;
-    for(;i+8u<=node;i+=8u)r+=popcnt8(d->term_bits[i>>3]);
-    for(;i<node;i++)r+=bit_at(d->term_bits,i);
+    uint32_t base = d->termck ? node / TERM_CHECKPOINT : 0;
+    uint32_t r = d->termck ? rd32(d->termck + 4u * base) : 0;
+    uint32_t i = base * TERM_CHECKPOINT;
+    for (; i + 32u <= node; i += 32u) r += popcnt32(rd32(d->term_bits + (i >> 3)));
+    if (i < node) r += popcnt32(bits32(d->term_bits, d->n_nodes, i) & ((1u << (node - i)) - 1u));
     return r;
 }
 
-static size_t cp_to_utf8(uint32_t cp, char *out) {
-    if (cp < 0x80) { out[0] = (char)cp; return 1; }
-    if (cp < 0x800) {
-        out[0] = (char)(0xC0 | (cp >> 6));
-        out[1] = (char)(0x80 | (cp & 0x3F));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        out[0] = (char)(0xE0 | (cp >> 12));
-        out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
-        out[2] = (char)(0x80 | (cp & 0x3F));
-        return 3;
-    }
-    out[0] = (char)(0xF0 | (cp >> 18));
-    out[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
-    out[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
-    out[3] = (char)(0x80 | (cp & 0x3F));
-    return 4;
-}
-
-int jdict_key_to_utf8(const jdict_t *d, const uint8_t *key, size_t from, size_t to,
-                   char *out, size_t out_n) {
-    size_t o = 0;
-    for (size_t p = from; p < to; ) {
-        uint32_t sym = 0;
-        uint32_t cp = key_codepoint(d, key, p, &sym);
-        if (sym == 0) return -1;
-        if (o + 4 >= out_n) return -2;
-        o += cp_to_utf8(cp, out + o);
-        p += sym;
-    }
-    out[o] = 0;
-    return (int)o;
+uint32_t jdict_key_char(const jdict_t *d, const uint8_t *key, size_t key_n,
+                        size_t p, uint32_t *sym_bytes) {
+    return key_codepoint(d, key, key_n, p, sym_bytes);
 }
 
 /* NUL-terminated string table with optional Flash-only offsets. */
@@ -597,25 +584,40 @@ int jdict_entry_read(const jdict_t *d,uint32_t entry,int spoken,char *out,size_t
     return mora_decode(d,p+2+pl,rl,out,cap);
 }
 
+/* The connection matrix as one resolved row (fixed left context), indexed by
+ * matrix column. Contexts in one matrixc cluster have identical costs, so a
+ * column number is all the search needs to keep per node.
+ *
+ * 行ごとアフィン uint8（`matrixa` / `matrixc`）は⚠️ **整数だけで閉じる。**
+ * float スケールにするとホスト（float64）と C で値が食い違い、Viterbi の判断が
+ * 変わりうる（M-99 §1 / C-060）。span == 0 の行は lo をそのまま返す。
+ * 中間値は最大 255*17,342*2 = 8,844,420。int32 に収まる。 */
+typedef struct { const uint8_t *cell; int32_t lo, span; } row_t;
+
+static uint32_t matrix_row(const jdict_t *d, uint16_t lc) {
+    return d->matrix_rmap ? rd16(d->matrix_rmap + 2u * lc) : lc;
+}
+static uint16_t matrix_col(const jdict_t *d, uint16_t rc) {
+    return d->matrix_cmap ? rd16(d->matrix_cmap + 2u * rc) : rc;
+}
+static row_t row_open(const jdict_t *d, uint32_t row) {
+    row_t r;
+    if (d->matrix) {
+        r.cell = d->matrix + 2u * (size_t)d->lsize * row; r.lo = r.span = 0;
+    } else {
+        r.cell = d->matrix_q + (size_t)(d->matrix_rmap ? d->matrix_kc : d->lsize) * row;
+        r.lo = (int16_t)rd16(d->matrix_lo + 2u * row);
+        r.span = rd16(d->matrix_span + 2u * row);
+    }
+    return r;
+}
+static int32_t row_cost(const jdict_t *d, const row_t *r, uint16_t col) {
+    if (d->matrix) return (int16_t)rd16(r->cell + 2u * (size_t)col);
+    return (int16_t)(r->lo + (r->span ? (r->cell[col] * r->span * 2 + 255) / 510 : 0));
+}
 int16_t jdict_trans(const jdict_t *d, uint16_t rc_prev, uint16_t lc_cur) {
-    if (d->matrix) return d->matrix[(size_t)rc_prev + (size_t)d->lsize * lc_cur];
-    if (!d->matrix_q) return 0;
-    /* 行ごとアフィン uint8（`matrixa`）。⚠️ **整数だけで閉じる。**
-     *    float スケールにするとホスト（float64）と C で値が食い違い、
-     *    Viterbi の判断が変わりうる（M-99 §1 / C-060）。
-     * ⚠️ span == 0 の行は lo をそのまま返す（ゼロ除算を踏まない）。
-     *    実辞書では 0/1377 行だが、他の辞書では起きうる。 */
-    /* matrixc（行・列クラスタ）なら、まず写像でクラスタ番号に落とす。
-     * ⚠️ **代表行列の索引は kc 幅**（lsize ではない）。M-106 §2 */
-    const size_t row = d->matrix_rmap ? (size_t)d->matrix_rmap[lc_cur] : (size_t)lc_cur;
-    const size_t col = d->matrix_cmap ? (size_t)d->matrix_cmap[rc_prev] : (size_t)rc_prev;
-    const size_t w   = d->matrix_rmap ? (size_t)d->matrix_kc : (size_t)d->lsize;
-    const int32_t sp = (int32_t)d->matrix_span[row];
-    const int32_t lo = (int32_t)d->matrix_lo[row];
-    if (sp == 0) return (int16_t)lo;
-    const int32_t q = (int32_t)d->matrix_q[col + w * row];
-    /* 中間値は最大 255*17,342*2 = 8,844,420。int32 に収まる */
-    return (int16_t)(lo + (q * sp * 2 + 255) / 510);
+    row_t r = row_open(d, matrix_row(d, lc_cur));
+    return (int16_t)row_cost(d, &r, matrix_col(d, rc_prev));
 }
 
 /* ---------------------------------------------------------------- 未知語 */
@@ -658,246 +660,310 @@ static const uint8_t *strtab_at(const uint8_t *tab, uint32_t len, int idx,
 }
 
 /* 鍵バイト列の位置 p にある記号のコードポイントと、記号のバイト長。 */
-static uint32_t key_codepoint(const jdict_t *d, const uint8_t *key, size_t p,
-                              uint32_t *sym_bytes) {
+static uint32_t key_codepoint(const jdict_t *d, const uint8_t *key, size_t key_n,
+                              size_t p, uint32_t *sym_bytes) {
     uint8_t c = key[p];
-    if (c == 0xFE) { *sym_bytes = 4;
-        return ((uint32_t)key[p+1] << 16) | ((uint32_t)key[p+2] << 8) | key[p+3]; }
-    if (c == 0xFF) {
-        *sym_bytes = 3;
-        int idx = ((int)key[p+1] << 8) | key[p+2];
-        uint32_t n; const uint8_t *u = indexed_at(d->keyesc,d->keyesc_len,d->eoff,d->n_eoff,(uint32_t)idx,&n);
-        return u ? utf8_cp(u, n) : 0;
+    uint32_t n = 0, want = c == 0xFE ? 4u : c == 0xFF ? 3u : 1u;
+    const uint8_t *u;
+    if (want > key_n - p) { *sym_bytes = (uint32_t)(key_n - p); return 0; }
+    *sym_bytes = want;
+    if (d->fixed_keys && c != 0xFE) {
+        uint32_t i = 4u * (c == 0xFF ? ((uint32_t)key[p+1] << 8) | key[p+2] : c);
+        if (i >= (c == 0xFF ? d->keyesc_len : d->keytab_len)) return 0;
+        return utf8_cp((c == 0xFF ? d->keyesc : d->keytab) + i, 3);
     }
-    *sym_bytes = 1;
-    uint32_t n; const uint8_t *u = indexed_at(d->keytab,d->keytab_len,d->koff,d->n_koff,c,&n);
-    return u ? utf8_cp(u, n) : 0;
+    if (c == 0xFE)
+        return ((uint32_t)key[p+1] << 16) | ((uint32_t)key[p+2] << 8) | key[p+3];
+    if (c == 0xFF)
+        u = indexed_at(d->keyesc, d->keyesc_len, d->eoff, d->n_eoff,
+                       ((uint32_t)key[p+1] << 8) | key[p+2], &n);
+    else
+        u = indexed_at(d->keytab, d->keytab_len, d->koff, d->n_koff, c, &n);
+    return u && n >= 1u && n <= 4u ? utf8_cp(u, n) : 0;
 }
 
-/* unk エントリ i の (lc, rc, wcost, カテゴリ名)。 */
-static int unk_at(const jdict_t *d, uint32_t i, uint16_t *lc, uint16_t *rc,
-                  int16_t *wcost, const uint8_t **cat, uint32_t *cat_len) {
-    const uint8_t *p = d->unk;
+/* unk は「lc rc wcost カテゴリ名 NUL 素性 NUL」の並び。 */
+static const uint8_t *unk_next(const jdict_t *d, const uint8_t *p, const uint8_t **cat) {
     const uint8_t *e = d->unk + d->unk_len;
-    for (uint32_t k = 0; k < d->n_unk; k++) {
-        if (p + 6 > e) return -1;
-        uint16_t l = rd16(p), r = rd16(p + 2); int16_t w = (int16_t)rd16(p + 4);
-        p += 6;
-        const uint8_t *c0 = p;
+    if ((size_t)(e - p) < 8u) return NULL;
+    *cat = p += 6;
+    for (int k = 0; k < 2; k++) {
         while (p < e && *p) p++;
-        uint32_t clen = (uint32_t)(p - c0); p++;          /* カテゴリ名 */
-        while (p < e && *p) p++;
-        p++;                                              /* feature */
-        if (k == i) { *lc = l; *rc = r; *wcost = w; *cat = c0; *cat_len = clen; return 0; }
+        if (p == e) return NULL;
+        p++;
     }
-    return -1;
+    return p;
 }
-
-/* カテゴリ番号 cat の unk エントリを列挙する。 */
-static int unk_of_category(const jdict_t *d, uint32_t cat,
-                           uint32_t *out, int max_out) {
-    if (!d->unk || !d->char_names || cat >= d->n_char_cats) return 0;
-    const uint8_t *want = d->char_names + 32u * cat;
-    uint32_t wlen = 0;
-    while (wlen < 32 && want[wlen]) wlen++;
-    int n = 0;
-    for (uint32_t i = 0; i < d->n_unk; i++) {
-        uint16_t lc, rc; int16_t w; const uint8_t *c; uint32_t cl;
-        if (unk_at(d, i, &lc, &rc, &w, &c, &cl) != 0) break;
-        if (cl == wlen && memcmp(c, want, wlen) == 0 && n < max_out) out[n++] = i;
+/* Validate every entry once and remember where each category starts. */
+static int unk_open(jdict_t *d) {
+    const uint8_t *p = d->unk, *cat;
+    if (d->n_char_cats > JDICT_MAX_CATEGORIES || d->unk_len > 0xFFFFu) return -1;
+    for (uint32_t k = 0; k < d->n_unk; k++) {
+        const uint8_t *entry = p;
+        if (!(p = unk_next(d, p, &cat))) return -1;
+        if (rd16(entry) >= d->rsize || rd16(entry + 2) >= d->lsize) return -1;
+        for (uint32_t c = 0; c < d->n_char_cats; c++) {
+            const uint8_t *name = d->char_names + 32u * c;
+            uint32_t n = 0;
+            while (n < 32u && name[n]) n++;
+            if (strlen((const char *)cat) != n || memcmp(cat, name, n) != 0) continue;
+            if (!d->unk_count[c]) {
+                d->unk_off[c] = (uint16_t)(entry - d->unk);
+                d->unk_first[c] = (uint8_t)k;
+            }
+            /* The table is grouped by category; reject anything else. */
+            if (d->unk_first[c] + d->unk_count[c] != k || k > 255u) return -1;
+            d->unk_count[c]++;
+        }
     }
-    return n;
+    return 0;
 }
 
 /* ---------------------------------------------------------------- Viterbi */
 
-/* 16 bytes per lattice node: no repeated begin/lc and 16-bit indexes.
- * Same Viterbi recurrence, enumeration order and tie-break as upstream. */
+/* The arena holds nodes from the front and one list head per key position,
+ * eight to a slot, from the back.
+ *
+ * Every node ending at one position sees the same future through its matrix
+ * column alone. So of the nodes with equal end and column only the cheapest
+ * can be on a best path, and the others are not stored. Lists keep the
+ * original enumeration order (newest first); on equal cost the search takes
+ * the oldest, exactly like upstream. This is not beam pruning: the path is
+ * the same one a full lattice gives.
+ *
+ * Once a position is expanded, its nodes are only needed as links of a path.
+ * From then on `col` counts the nodes that point back to them, and nodes
+ * nobody points to are recycled. */
 typedef struct {
-    uint32_t entry;
-    int32_t cost;
-    uint16_t end,rc;
-    int16_t prev,next;
-} vnode_t;
-typedef char node_size_check[(sizeof(vnode_t)==16)?1:-1];
+    const jdict_t *d;
+    jdict_node_t *nodes;
+    uint32_t cap, limit, n;        /* slots, slots usable for nodes, touched */
+    int16_t free;                  /* recycled slots, linked through next */
+    size_t at, last;               /* position being expanded, furthest end */
+    int rescue;                    /* see jdict_search */
+    /* Best predecessor by matrix row, valid for the current position only. */
+    struct { int32_t cost; uint16_t row; int16_t prev; } memo[16];
+} lattice_t;
 
-static int link_node(vnode_t *nodes,int16_t *heads,uint32_t k,size_t i,
-                     uint16_t lc,int16_t wcost,int use_cost,const jdict_t *d){
-    vnode_t *v=&nodes[k];
-    if(i==0){v->cost=(use_cost?jdict_trans(d,BOS_RC,lc):0)+wcost;v->prev=-1;}
-    else {
-        int32_t best=COST_INF;int16_t bp=-2;
-        for(int16_t pk=heads[i];pk>=0;pk=nodes[pk].next){
-            if(nodes[pk].cost>=COST_INF)continue;
-            int32_t c=nodes[pk].cost+(use_cost?jdict_trans(d,nodes[pk].rc,lc):0);
-            if(c<best || (c==best && (bp<0 || pk<bp))){best=c;bp=pk;}
-        }
-        if(bp==-2)return 0;
-        v->cost=best+wcost;v->prev=bp;
-    }
-    v->next=heads[v->end];heads[v->end]=(int16_t)k;return 1;
+static int16_t *head_at(lattice_t *t, size_t i) {
+    return &t->nodes[t->cap - 1u - i / 8u].head[i % 8u];
 }
-static int analyze_impl(const jdict_t *d,const uint8_t *key,size_t key_n,
-                        void *arena,size_t arena_n,jdict_token_t *out,int max_out,int use_cost){
-    if(!key_n || key_n>65534u || ((uintptr_t)arena&3u))return -1;
-    size_t hbytes=(key_n+1u)*sizeof(int16_t);
-    if(arena_n<hbytes)return -2;
-    size_t cap=(arena_n-hbytes)/sizeof(vnode_t);
-    if(cap>32767u)cap=32767u;
-    if(cap<8)return -2;
-    vnode_t *nodes=(vnode_t *)arena;
-    int16_t *ends_head=(int16_t *)(void *)(nodes+cap);
-    for(size_t i=0;i<=key_n;i++)ends_head[i]=-1;
-    uint32_t n=0;
-    jdict_hit_t hits[64];
-    for (size_t i = 0; i <= key_n; i++) {
+
+/* Cheapest way to reach the current position with left-context row `row`. */
+static int32_t best_prev(lattice_t *t, uint32_t row, int16_t *prev) {
+    unsigned slot = row % 16u;
+    if (t->memo[slot].prev != -2 && t->memo[slot].row == row) {
+        *prev = t->memo[slot].prev;
+        return t->memo[slot].cost;
+    }
+    row_t r = row_open(t->d, row);
+    int32_t best = COST_INF; int16_t bp = -1;
+    if (t->at == 0) best = row_cost(t->d, &r, matrix_col(t->d, BOS_RC));
+    else for (int16_t k = *head_at(t, t->at); k >= 0; k = t->nodes[k].v.next) {
+        int32_t c = t->nodes[k].v.cost + row_cost(t->d, &r, t->nodes[k].v.col);
+        if (c <= best) { best = c; bp = k; }
+    }
+    t->memo[slot].row = (uint16_t)row;
+    t->memo[slot].cost = best;
+    t->memo[slot].prev = bp;
+    *prev = bp;
+    return best;
+}
+
+/* Drop one reference to node k, and whatever that leaves unreferenced. */
+static void release(lattice_t *t, int16_t k) {
+    while (k >= 0 && t->nodes[k].v.end < t->at && --t->nodes[k].v.col == 0) {
+        int16_t prev = t->nodes[k].v.prev;
+        t->nodes[k].v.next = t->free;
+        t->free = k;
+        k = prev;
+    }
+}
+
+/* The current position is done: count references to its nodes, which come
+ * from the newest nodes of the lists up to the furthest end, and recycle the rest. */
+static void retire(lattice_t *t) {
+    int16_t k, next;
+    if (t->at == 0) return;
+    for (k = *head_at(t, t->at); k >= 0; k = t->nodes[k].v.next) t->nodes[k].v.col = 1;
+    for (size_t e = t->at + 1u; e <= t->last; e++)
+        for (k = *head_at(t, e); k >= 0; k = t->nodes[k].v.next) {
+            int16_t p = t->nodes[k].v.prev;
+            if (p < 0 || t->nodes[p].v.end != t->at) break;
+            t->nodes[p].v.col++;
+        }
+    k = *head_at(t, t->at);
+    t->at++;                            /* now release() applies to them */
+    for (; k >= 0; k = next) { next = t->nodes[k].v.next; release(t, k); }
+}
+
+static int add_node(lattice_t *t, uint32_t entry, size_t end,
+                    uint16_t lc, uint16_t rc, int16_t wcost) {
+    int16_t prev, k, *link;
+    int32_t cost = best_prev(t, matrix_row(t->d, lc), &prev) + wcost;
+    uint16_t col = matrix_col(t->d, rc);
+    for (link = head_at(t, end); (k = *link) >= 0; link = &t->nodes[k].v.next) {
+        if (t->nodes[k].v.col != col) continue;
+        if (t->nodes[k].v.cost <= cost) return 0;
+        *link = t->nodes[k].v.next;     /* superseded: reuse its slot */
+        release(t, t->nodes[k].v.prev);
+        break;
+    }
+    if (k < 0) {
+        if (t->free >= 0) { k = t->free; t->free = t->nodes[k].v.next; }
+        else if (t->n < t->limit) k = (int16_t)t->n++;
+        else return -2;
+    }
+    if (end > t->last) t->last = end;
+    link = head_at(t, end);
+    t->nodes[k].v.entry = entry;
+    t->nodes[k].v.cost = cost;
+    t->nodes[k].v.end = (uint16_t)end;
+    t->nodes[k].v.col = col;
+    t->nodes[k].v.prev = prev;
+    t->nodes[k].v.next = *link;
+    *link = k;
+    return 0;
+}
+
+/* 未知語ノード（K-3）。
+ * MeCab の規則: 辞書に当たらなかったか、その文字カテゴリが invoke なら
+ * 未知語ノードを作る。group なら同カテゴリの連なり（最大 24 文字）を
+ * 1 ノードに、length があれば 1..length 文字のノードも作る。
+ * ⚠️ wcost は unk.dic の値を**そのまま**使う（実測で確認。スケールしない）。
+ * ⚠️ **同カテゴリの文字しか伸ばせない。** これを入れないと「たけーな」で
+ *    `ー`(KATAKANA, length=2) が次の `な`(HIRAGANA) を巻き込んで 2 文字ノードに
+ *    なり、MeCab と食い違う（実際に踏んだ）。 */
+static int unknown_invoke(const jdict_t *d, const uint8_t *key, size_t key_n, size_t at) {
+    uint32_t sb;
+    return (int)ci_invoke(char_raw(d, key_codepoint(d, key, key_n, at, &sb)));
+}
+static int add_unknown(lattice_t *t, const uint8_t *key, size_t key_n) {
+    const jdict_t *d = t->d;
+    uint32_t sb, v0;
+    v0 = char_raw(d, key_codepoint(d, key, key_n, t->at, &sb));
+    uint32_t cat = ci_default(v0), group = ci_group(v0) ? MAX_GROUPING : 1u;
+    uint32_t len = ci_length(v0), nch = 1;
+    if (t->rescue && !len) len = 1;
+    if (cat >= d->n_char_cats || !d->unk_count[cat]) return 0;
+    size_t ends[16];                    /* ends[k]: end after k+1 characters */
+    size_t p = t->at + sb, group_end = 0;
+    ends[0] = p;
+    while (p < key_n && nch < (group > len ? group : len)) {
+        uint32_t cp = key_codepoint(d, key, key_n, p, &sb);
+        if (!(ci_type(char_raw(d, cp)) & (1u << cat))) break;
+        p += sb;
+        if (nch < 16u) ends[nch] = p;
+        nch++;
+    }
+    if (ci_group(v0)) group_end = p;
+    /* The grouped node comes first, then 1..length without repeating it. */
+    for (uint32_t k = ci_group(v0) ? 0u : 1u; k <= len; k++) {
+        size_t end;
+        if (k == 0) end = group_end;
+        else {
+            if (k > nch) break;
+            end = ends[k - 1u];
+            if (end == group_end) continue;
+        }
+        const uint8_t *e = d->unk + d->unk_off[cat], *name;
+        for (uint32_t y = 0; y < d->unk_count[cat]; y++) {
+            int rc = add_node(t, JDICT_UNKNOWN_FLAG | (d->unk_first[cat] + y), end,
+                              rd16(e), rd16(e + 2), (int16_t)rd16(e + 4));
+            if (rc) return rc;
+            e = unk_next(d, e, &name);
+        }
+    }
+    return 0;
+}
+
+static int search(const jdict_t *d, const uint8_t *key, size_t key_n,
+                  void *arena, size_t arena_n, int rescue) {
+    lattice_t t;
+    if (!key_n || key_n > JDICT_MAX_KEY || ((uintptr_t)arena & 3u)) return -1;
+    size_t slots = arena_n / sizeof(jdict_node_t), heads = key_n / 8u + 1u;
+    if (slots > 32767u) slots = 32767u;
+    if (slots < heads + 1u) return -2;
+    t.d = d; t.nodes = (jdict_node_t *)arena; t.n = 0; t.free = -1; t.rescue = rescue; t.last = 0; t.cap = (uint32_t)slots; t.limit = (uint32_t)(slots - heads);
+    for (size_t i = 0; i <= key_n; i++) *head_at(&t, i) = -1;
+
+    for (size_t i = 0; i < key_n; i++) {
         /* この位置に到達できるか（BOS または既存ノードの終端） */
-        if (i > 0 && ends_head[i] < 0) continue;
-        if (i == key_n) continue;
-        int nh = jdict_prefix_search(d, key, key_n, i, hits, 64);
-
-        /* --- 未知語ノード（K-3）--------------------------------------
-         * MeCab の規則: 辞書に当たらなかったか、その文字カテゴリが invoke なら
-         * 未知語ノードを作る。group なら同カテゴリの連なり（最大 24 文字）を
-         * 1 ノードに、length があれば 1..length 文字のノードも作る。
-         * ⚠️ wcost は unk.dic の値を**そのまま**使う（実測で確認。スケールしない）。 */
-        uint32_t unk_len_list[MAX_GROUPING + 2];
-        int n_unk_len = 0;
-        /* ⚠️ **`char_info` だけを見てはいけない。** `charr`（レンジ表。M-106 §10）では
-         *    `char_info` が NULL になり、**未知語ノード生成が丸ごと飛んでいた**。
-         *    落ちも警告も出ず、経路なしの文が増えるだけなので、
-         *    **ゲートがその文を分母から落として精度が良く見える**（M-107）。
-         *    `char_raw()` は両方を扱うので、条件も両方を見ること。 */
-        if (d->unk && (d->char_info || d->char_runs)) {
-            uint32_t sb = 0;
-            uint32_t cp0 = key_codepoint(d, key, i, &sb);
-            uint32_t v0 = char_raw(d, cp0);
-            if (nh == 0 || ci_invoke(v0)) {
-                uint32_t cat = ci_default(v0);
-                /* group: 同カテゴリの連なり */
-                if (ci_group(v0)) {
-                    size_t p2 = i + sb;
-                    uint32_t nch = 1;
-                    while (p2 < key_n && nch < MAX_GROUPING) {
-                        uint32_t sb2 = 0;
-                        uint32_t cpx = key_codepoint(d, key, p2, &sb2);
-                        if (!(ci_type(char_raw(d, cpx)) & (1u << cat))) break;
-                        p2 += sb2; nch++;
-                    }
-                    unk_len_list[n_unk_len++] = (uint32_t)(p2 - i);
-                }
-                /* length: 1..length 文字。
-                 * ⚠️ **同カテゴリの文字しか伸ばせない。** これを入れないと
-                 *    「たけーな」で `ー`(KATAKANA, length=2) が次の `な`(HIRAGANA) を
-                 *    巻き込んで 2 文字ノードになり、MeCab と食い違う（実際に踏んだ）。 */
-                for (uint32_t k2 = 1; k2 <= ci_length(v0); k2++) {
-                    size_t p2 = i; uint32_t m2 = 0;
-                    while (p2 < key_n && m2 < k2) {
-                        uint32_t sb2 = 0;
-                        uint32_t cpx = key_codepoint(d, key, p2, &sb2);
-                        if (m2 > 0 && !(ci_type(char_raw(d, cpx)) & (1u << cat))) break;
-                        p2 += sb2; m2++;
-                    }
-                    if (m2 != k2) break;
-                    uint32_t bl = (uint32_t)(p2 - i);
-                    int dup = 0;
-                    for (int z = 0; z < n_unk_len; z++) if (unk_len_list[z] == bl) dup = 1;
-                    if (!dup) unk_len_list[n_unk_len++] = bl;
-                }
-                uint32_t ids[32];
-                int nid = unk_of_category(d, cat, ids, 32);
-                for (int z = 0; z < n_unk_len; z++) {
-                    for (int y = 0; y < nid; y++) {
-                        if(n>=cap)return -2;
-                        uint16_t lc, rc; int16_t w;
-                        const uint8_t *cn; uint32_t cl;
-                        if (unk_at(d, ids[y], &lc, &rc, &w, &cn, &cl) != 0) continue;
-                        vnode_t *v = &nodes[n];
-                                                v->end=(uint16_t)(i+unk_len_list[z]);
-                        v->entry = JDICT_UNKNOWN_FLAG | ids[y];
-                        v->rc=rc;
-                        v->cost = COST_INF; v->prev = -2;
-                        if (link_node(nodes,ends_head,n,i,lc,w,use_cost,d))
-                            { }
-                        n++;
-                    }
-                }
+        if (i > 0 && *head_at(&t, i) < 0) continue;
+        t.at = i;
+        for (unsigned m = 0; m < 16u; m++) t.memo[m].prev = -2;
+        /* Words first in source order after the unknown nodes. Unknown nodes
+         * without "invoke" exist only if no word matches, so they can wait. */
+        int invoke = unknown_invoke(d, key, key_n, i), words = 0, rc;
+        if (invoke && (rc = add_unknown(&t, key, key_n)) != 0) return rc;
+        uint32_t node = 0;
+        for (size_t end = i; end < key_n && step(d, &node, key[end]); ) {
+            uint32_t e, cnt;
+            end++;
+            for (e = node_entries(d, node, &cnt); cnt; cnt--, e++) {
+                uint16_t lc, rcx; int16_t w;
+                words = 1;
+                jdict_entry_conn(d, e, &lc, &rcx, &w);
+                if ((rc = add_node(&t, e, end, lc, rcx, w)) != 0) return rc;
             }
         }
-
-        for (int h = 0; h < nh; h++) {
-            uint32_t first, cnt;
-            jdict_entry_range(d, hits[h].rank, &first, &cnt);
-            for (uint32_t e = 0; e < cnt; e++) {
-                if(n>=cap)return -2;
-                uint16_t lc, rc; int16_t w;
-                jdict_entry_conn(d, first + e, &lc, &rc, &w);
-                vnode_t *v = &nodes[n];
-                                v->end=(uint16_t)(i+hits[h].len);
-                v->entry = first + e;
-                v->rc=rc;
-                v->cost = COST_INF; v->prev = -2;
-                /* ⚠️ 前任は位置ごとではなく **ノードごと**に持つ（link_node） */
-                link_node(nodes,ends_head,n,i,lc,w,use_cost,d);
-                n++;
-            }
-        }
+        if (!invoke && !words && (rc = add_unknown(&t, key, key_n)) != 0) return rc;
+        retire(&t);
     }
 
     /* EOS */
-    int32_t best = COST_INF, bk = -2;
-    for (int16_t pk=ends_head[key_n];pk>=0;pk=nodes[pk].next) {
-        if (nodes[pk].cost >= COST_INF) continue;
-        int32_t c = nodes[pk].cost + (use_cost ? jdict_trans(d, nodes[pk].rc, EOS_LC) : 0);
-        if (c < best || (c == best && (bk < 0 || pk < bk))) { best = c; bk = pk; }
+    if (*head_at(&t, key_n) < 0) return -1;
+    t.at = key_n;
+    for (unsigned m = 0; m < 16u; m++) t.memo[m].prev = -2;
+    int16_t k, next = -1;
+    best_prev(&t, matrix_row(d, EOS_LC), &k);
+    /* Turn the back pointers around: v.next then leads from BOS to EOS. */
+    while (k >= 0) {
+        int16_t prev = t.nodes[k].v.prev;
+        t.nodes[k].v.next = next;
+        next = k; k = prev;
     }
-    if (bk == -2) return -1;
+    return next;
+}
 
-    int cnt = 0;
-    for (int32_t k = bk; k != -1; k = nodes[k].prev) cnt++;
-    if(cnt>max_out)return -2;
-    int w = cnt;
-    for (int32_t k = bk; k != -1; k = nodes[k].prev) {
-        w--;
-        out[w].begin=nodes[k].prev<0?0:nodes[nodes[k].prev].end;
-        out[w].end   = nodes[k].end;
-        out[w].entry = nodes[k].entry;
-    }
-    return cnt;
+int jdict_search(const jdict_t *d, const uint8_t *key, size_t key_n,
+                 void *arena, size_t arena_n) {
+    int k = search(d, key, key_n, arena, arena_n, 0);
+    /* Characters outside the category table (emoji, rare CJK) have no unknown
+     * node upstream, which leaves the whole text without a path. Only then,
+     * search again and let them pass as one-character unknown words. */
+    return k == -1 ? search(d, key, key_n, arena, arena_n, 1) : k;
+}
+
+int jdict_next(const void *arena, int node, jdict_token_t *t) {
+    const jdict_node_t *v = &((const jdict_node_t *)arena)[node];
+    t->begin = v->v.prev < 0 ? 0 : ((const jdict_node_t *)arena)[v->v.prev].v.end;
+    t->end = v->v.end;
+    t->entry = v->v.entry;
+    return v->v.next;
 }
 
 /* Optional unknown-word guess, equivalent to upstream single-character
- * lowest word cost heuristic. All-kana unknowns are handled by the caller. */
-int jdict_guess_read(const jdict_t *d,const char *surface,char *out,size_t cap){
-    if(!cap)return -1;
-    size_t ro=0;
-    for(const char *p=surface;*p;){
-        uint32_t cl=utf8_len((uint8_t)*p);
-        uint8_t key[4];size_t kn=sizeof key;
-        if(jdict_encode_key(d,(const uint8_t *)p,cl,key,&kn)!=0)return -1;
-        jdict_hit_t hit[8];int n=jdict_prefix_search(d,key,kn,0,hit,8);
-        int32_t best=-1;int16_t bw=0;
-        for(int i=0;i<n;i++){
-            if(hit[i].len!=kn)continue;
-            uint32_t first,cnt;jdict_entry_range(d,hit[i].rank,&first,&cnt);
-            for(uint32_t j=0;j<cnt;j++){
-                uint16_t lc,rc;int16_t wc;jdict_entry_conn(d,first+j,&lc,&rc,&wc);
-                if(best<0 || wc<bw){best=(int32_t)(first+j);bw=wc;}
-            }
-        }
-        if(best<0)return -1;
-        int nbytes=jdict_entry_read(d,(uint32_t)best,1,out+ro,cap-ro);
-        if(nbytes<0)return -1;
-        ro+=(size_t)nbytes;p+=cl;
+ * lowest word cost heuristic. key[0..key_n) is one encoded character. */
+int32_t jdict_guess_entry(const jdict_t *d, const uint8_t *key, size_t key_n) {
+    int32_t best = -1; int16_t bw = 0;
+    uint32_t node = 0, e, cnt;
+    for (size_t i = 0; i < key_n; i++) if (!step(d, &node, key[i])) return -1;
+    for (e = node_entries(d, node, &cnt); cnt; cnt--, e++) {
+        uint16_t lc, rc; int16_t w;
+        jdict_entry_conn(d, e, &lc, &rc, &w);
+        if (best < 0 || w < bw) { best = (int32_t)e; bw = w; }
     }
-    out[ro]=0;return (int)ro;
+    return best;
 }
 
-int jdict_analyze(const jdict_t *d,const uint8_t *key,size_t key_n,void *arena,
-                  size_t arena_n,jdict_token_t *out,int max_out){
-    return analyze_impl(d,key,key_n,arena,arena_n,out,max_out,1);
-}
-int jdict_analyze_nocost(const jdict_t *d,const uint8_t *key,size_t key_n,void *arena,
-                  size_t arena_n,jdict_token_t *out,int max_out){
-    return analyze_impl(d,key,key_n,arena,arena_n,out,max_out,0);
+int jdict_analyze(const jdict_t *d, const uint8_t *key, size_t key_n, void *arena,
+                  size_t arena_n, jdict_token_t *out, int max_out) {
+    int k = jdict_search(d, key, key_n, arena, arena_n), n = 0;
+    if (k < 0) return k;
+    for (; k >= 0; n++) {
+        if (n >= max_out) return -2;
+        k = jdict_next(arena, k, &out[n]);
+    }
+    return n;
 }

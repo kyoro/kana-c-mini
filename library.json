@@ -10,9 +10,6 @@
   ],
   "build": {
     "includeDir": "include",
-    "srcDir": "src",
-    "flags": [
-      "-fno-strict-aliasing"
-    ]
+    "srcDir": "src"
   }
 }

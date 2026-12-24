@@ -4,6 +4,7 @@
 #include <string.h>
 static kana_reader_t r;
 static kana_workspace_t w;
+static jdict_token_t tokens[4096];
 int main(int argc,char **argv){
  if(argc!=2)return 2;
  FILE *f=fopen(argv[1],"rb");if(!f)return 2;
@@ -18,9 +19,9 @@ int main(int argc,char **argv){
    in[strcspn(in,"\n")]=0;
    size_t kn=sizeof w.key;
    if(jdict_encode_key(&r.dict,(const uint8_t*)in,strlen(in),w.key,&kn)!=0){puts("key-error");continue;}
-   int nt=jdict_analyze(&r.dict,w.key,kn,w.arena,sizeof w.arena,w.tokens,KANA_MAX_TOKENS);
+   int nt=jdict_analyze(&r.dict,w.key,kn,w.arena,sizeof w.arena,tokens,4096);
    printf("%d:",nt);
-   for(int i=0;i<nt;i++)printf(" %u,%u,%u",(unsigned)w.tokens[i].begin,(unsigned)w.tokens[i].end,(unsigned)w.tokens[i].entry);
+   for(int i=0;i<nt;i++)printf(" %u,%u,%u",(unsigned)tokens[i].begin,(unsigned)tokens[i].end,(unsigned)tokens[i].entry);
    puts("");
    (void)out;
  }
