@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 1.0.0 — 2026-12-24
+
+First public release. From here on the API in `include/kana_c.h`,
+`kana_speech.h`, `kana_esp32.h` and `KanaKoyori.h`, and the KRD1
+format, follow semantic versioning. `jdict.h` is internal. A better reading of
+the same text is not a breaking change.
+
 - About 11x faster on ESP32-S3 and a third of the RAM, with identical token
   paths and output: no rank tables, one best predecessor per position and
   matrix row, one node per end and matrix column, recycling of dead nodes.

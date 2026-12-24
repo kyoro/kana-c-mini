@@ -21,7 +21,7 @@ entry has 8-byte NUL-padded ASCII name, u32 offset, u32 length. Sections are
   moff is always written. Without the others the reader uses binary search if
   both key tables hold only 3-byte characters in the expected order (44k), and
   scans them otherwise.
-- louds keeps the upstream rank tables for compatibility. The reader since 0.3.0
+- louds keeps the upstream rank tables for compatibility. The reader since 1.0.0
   does not use them. Sibling labels must be in ascending order.
 No POS strings, orig/citation forms, accent chain, or acoustic model.
 No entry pruning or cost change. The reader checks every offset

@@ -1,0 +1,25 @@
+name: 読み間違い / Wrong reading
+description: 期待と違う読みになった
+labels: [reading]
+body:
+  - type: input
+    id: input
+    attributes: {label: 入力した文 / Input}
+    validations: {required: true}
+  - type: input
+    id: output
+    attributes: {label: 出力された読み / Output}
+    validations: {required: true}
+  - type: input
+    id: expected
+    attributes: {label: 正しい読み / Expected reading}
+    validations: {required: true}
+  - type: dropdown
+    id: dictionary
+    attributes:
+      label: 辞書 / Dictionary
+      options: [kana-44k-tiny, kana-44k, kana-135k, kana-228k, その他 / other]
+    validations: {required: true}
+  - type: input
+    id: flags
+    attributes: {label: フラグとバージョン / Flags and version, placeholder: "KANA_SPOKEN | KANA_NUMBERS, 1.0.0"}

@@ -1,5 +1,7 @@
-0.3.0, measured 2026-12-24
+1.0.0, measured 2026-12-24
 ==========================
+
+Measured before the version number was changed; the code is the same.
 
 Device: Seeed XIAO ESP32-S3 (chip rev v0.2), 240 MHz, 8 MB flash QIO 80 MHz,
 PSRAM present but not enabled. ESP-IDF v5.5.7, GCC 14.2, -Os with jdict.c -O2,
@@ -21,7 +23,7 @@ KANA_SPOKEN|KANA_KEEP_ASCII, median of 3 runs per line, times in ms:
 Output identical to the host for 62/62 lines, every dictionary, three modes.
 First conversion of a line (cold cache) with 135k: median 1.68, max 8.14 ms.
 
-  bytes                          0.2.0     0.3.0
+  bytes                          0.2.0     1.0.0
   workspace, Standard           21,892     6,784
   workspace, Tiny                6,020     2,348
   reader (ESP32-S3)                228       292
@@ -62,14 +64,15 @@ Speech helpers, same XIAO board, 135k, dictionary written by `pio run -t upload`
 - examples/ESP32P4Nano and examples/SerialSpeaker ran on the ESP32-P4-NANO with
   the same checks. The board's own microphone confirmed sound from the speaker:
   a 1 kHz tone measured 1,106 to 1,118 with the amplifier on and 0.2 with it off;
-  speech 235 to 236 RMS against 13. Three rounds each. This shows that it
-  sounds, not how well it sounds. Chip revisions below 3.0: built, not run.
+  speech 235 to 236 RMS against 13. Three rounds each. docs/media/demo.mp4
+  is a recording of it. Nobody has rated the speech systematically. Chip revisions below 3.0: built, not run.
 - tests/test_speech.py: 1,500 random texts reach the engine exactly as
   kana_convert gives them, whatever length the engine accepts. ASan and UBSan.
 
 ESP-IDF example: built, flashed and run on the same board.
 examples/esp_idf also builds for ESP32-P4 and ESP32-C3. Not run there.
-M5Unified example (examples/KoyoriNano): not built.
+M5Unified example (examples/KoyoriNano): built in CI. Not run.
+CI: Linux and macOS host tests, 9 PlatformIO and 5 ESP-IDF builds pass.
 
 Host: macOS arm64, Apple clang 21, Python 3.14.
 - make test, test_production.py, profile_test.py, test_numbers.py: PASS.

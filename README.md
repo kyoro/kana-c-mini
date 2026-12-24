@@ -1,6 +1,16 @@
 # Kana-C Mini
 
+[![CI](https://github.com/kyoro/kana-c-mini/actions/workflows/ci.yml/badge.svg)](https://github.com/kyoro/kana-c-mini/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kyoro/kana-c-mini)](https://github.com/kyoro/kana-c-mini/releases)
+[![License: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
+
 漢字かな交じり文を、マイコンの中だけで「読み」に変換する C ライブラリです。
+音声合成と組み合わせると、打ち込んだ日本語をそのまま話せます。
+
+[![ESP32-P4-NANO が、パソコンから送った日本語を読み上げるデモ動画](docs/media/demo.jpg)](docs/media/demo.mp4)
+
+**▶ [デモ動画を見る](docs/media/demo.mp4)**(8 秒、音が出ます)。パソコンから送った「小さなマイコンだけでかな漢字混じりの日本語を読み上げることができます。東京特許許可局」を、ESP32-P4-NANO が読み上げます。漢字の読みも音声も、ネット接続なしでボードの中で作っています。使ったのは [SerialSpeaker](examples/SerialSpeaker) です。<br>
+音声合成: [Koyori-TTS](https://github.com/yossy79/Koyori-TTS-Nano)(Koyori)
 
 ```
 12月24日、午後7時30分に東京駅で待ち合わせです。
@@ -17,7 +27,7 @@ pure C99, no heap, no floating point, no OS. It needs about 7 KB of RAM and a
 - **候補を刈らない**: 元の形態素解析器と同じ経路を選びます。軽量化のために精度を落としていません。
 - **つなぎやすい**: 音声合成とは独立しています。Koyori-TTS Nano なら一行で話せます。
 
-> **実験版 (0.3.0)**。辞書にない語、人名、地名、同形異音語は読み間違えます。正しい読みを保証するものではありません。
+> 辞書にない語、人名、地名、同形異音語は読み間違えます。正しい読みを保証するものではありません。
 
 ## 一行で話す
 
@@ -86,8 +96,8 @@ PSRAM は使わず、[テスト文](tests/corpus.txt)のうち自然な 39 文�
 | ESP32-P4(ESP32-P4-NANO、rev 3.2) | 実機で変換、音声合成、スピーカーからの発音まで |
 | ESP32-S3(XIAO) | 実機で変換、音声合成、I2S 出力まで。スピーカーは未接続 |
 | ESP32-C3、rev 3.0 未満の ESP32-P4 | ビルドのみ |
-| macOS (arm64) | テスト一式 |
-| M5Unified のサンプル | 未確認 |
+| Linux、macOS | テスト一式(CI) |
+| M5Unified のサンプル(Atom S3R) | ビルドのみ |
 
 ## PC で試す
 
@@ -173,7 +183,7 @@ CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読�
 | [SpeakJapanese](examples/SpeakJapanese) | ESP32-S3 と I2S アンプ(MAX98357A) | XIAO ESP32-S3 で合成と I2S 出力まで。音は未確認 |
 | [ESP32P4Nano](examples/ESP32P4Nano) | Waveshare ESP32-P4-NANO の内蔵コーデックとスピーカー端子 | 実機でスピーカーから発音 |
 | [SerialSpeaker](examples/SerialSpeaker) | シリアルから打ち込んだ日本語を読み上げる。ESP32-S3 と ESP32-P4-NANO の両方に対応 | P4 は実機でスピーカーから発音。S3 は I2S 出力まで |
-| [KoyoriNano](examples/KoyoriNano) | Atom S3R と Echo Base(M5Unified) | 未確認 |
+| [KoyoriNano](examples/KoyoriNano) | Atom S3R と Echo Base(M5Unified) | ビルドのみ |
 | [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。音声を USB から WAV で受け取る | XIAO ESP32-S3、ESP32-P4-NANO |
 
 XIAO での合成中も、内蔵ヒープは最小で 196 KB 空いていました(ESP32-P4-NANO では 416 KB)。

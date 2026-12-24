@@ -147,5 +147,4 @@ THIRD_PARTY_NOTICES.md、docs/RELEASE_CHECKLIST.md を読んでください。
 実機検証計画を立て、必要な修正を小さなコミットに分けて進めてください。
 私の承認なしに公開・push・実機書き込みをしないでください。」
 
-See RELEASE_CHECKLIST.md for local Git setup and the explicit private/public
-release decision.
+See RELEASE_CHECKLIST.md before publishing a release.

@@ -85,3 +85,10 @@ Confirm project-specific licensing before release, retain attribution in
 source and binary releases, document exact modifications and pinned source,
 and review dependency and data provenance whenever adding or updating assets.
 See docs/RELEASE_CHECKLIST.md.
+
+## Demo video
+
+`docs/media/demo.mp4` contains speech made with Koyori-TTS (voice: Koyori), used
+under its [voice terms](https://github.com/yossy79/Koyori-TTS-Nano/blob/v2.0.1/speakers/koyori/NOTICE.md).
+The MIT license of this repository does not cover that voice: do not extract it
+as voice material or training data.

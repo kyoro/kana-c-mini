@@ -35,7 +35,7 @@ board_upload.flash_size = 8MB
 build_flags = -O3 -ffp-contract=fast
 lib_deps =
     https://github.com/yossy79/Koyori-TTS-Nano.git#v2.0.1
-    https://github.com/kyoro/kana-c-mini.git
+    https://github.com/kyoro/kana-c-mini.git#v1.0.0
 custom_kana_dictionary = 135k
 ```
 

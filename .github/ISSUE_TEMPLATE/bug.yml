@@ -1,0 +1,19 @@
+name: 不具合 / Bug
+description: ビルドできない、動かない、音が出ないなど
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: 起きたことと、期待した動作 / What happened and what you expected}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: 再現する手順やコード / Steps or code}
+    validations: {required: true}
+  - type: input
+    id: environment
+    attributes: {label: ボード、SDK、辞書、バージョン / Board, SDK, dictionary, version}
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes: {label: ログ / Log, render: text}

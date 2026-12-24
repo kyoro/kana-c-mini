@@ -1,7 +1,7 @@
 # 開発引き継ぎ / Development handoff
 
-Status: v0.3.0 experimental, tested on ESP32-S3 and P4 hardware and with Koyori-TTS
-Nano; public-release gates remain open (RELEASE_CHECKLIST.md). This handoff contains only project-relevant context and is
+Status: v1.0.0, tested on ESP32-S3 and P4 hardware and with Koyori-TTS Nano.
+See RELEASE_CHECKLIST.md before a release. This handoff contains only project-relevant context and is
 intended to be safe to commit to an OSS repository.
 
 ## 1. 開発の動機と経緯
@@ -22,7 +22,7 @@ Koyori-TTS Nanoのような音声合成エンジンと独立に使え、他のTT
   単語コスト、探索順を維持する比較テストを作成。
 - 今回: 開発エージェント向け引き継ぎとローカル検証・配布の手順を追加。
   コアのバージョンは変更していない。
-- v0.3.0: 対象を ESP32-S3 / P4 の PSRAM なしに定め、出力を変えずに探索を
+- v1.0.0: 対象を ESP32-S3 / P4 の PSRAM なしに定め、出力を変えずに探索を
   約11倍速く、RAM を約1/3にした。数の読みを任意機能として追加し、
   実機と Koyori で検証した。
 
@@ -124,8 +124,7 @@ See TEST_RESULTS.txt for original results. Linux x86_64 GCC 14.2:
 - Host 1,240 conversions with 135k dictionary, median 1.636 s old -> 0.927 s
   new (3 runs; -Os); MCU timing unknown. ASan/UBSan passed fixture and 62
   sentences on host with LeakSanitizer disabled.
-- ESP-IDF/Arduino/PlatformIO builds, S3 heap/stack/flash mapping and combined
-  Koyori playback have not been validated yet. No claim of real-time operation.
+- The list above is for 0.2.0. Device results of 1.0.0 are in TEST_RESULTS.txt.
 
 ## 5. Next engineering tasks (in order)
 
@@ -145,8 +144,6 @@ input. No invented performance, authorship or licensing claims.
 A next release should pass host regressions and full dictionary/token parity,
 preserve notices and reproducibility, have a documented board configuration,
 report measured resources and limitations, and include a working example for
-the explicitly tested backend. If these are not complete, publish only as
-clearly labeled experimental source after maintainer approval, not a proven
-production-ready library.
+the explicitly tested backend.
 
 See LOCAL_TESTING.md and RELEASE_CHECKLIST.md for exact commands and gates.

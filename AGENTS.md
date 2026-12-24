@@ -1,6 +1,6 @@
 # Kana-C Mini — agent instructions (Codex / other coding agents)
 
-This repository is an experimental, offline Japanese kanji-to-kana frontend for
+This repository is an offline Japanese kanji-to-kana frontend for
 small MCUs, particularly ESP32-S3 and Koyori-TTS Nano. Preserve reading quality
 before chasing size or speed. The user wants a reusable Pure C library, not a
 new TTS model. Read these files before modifying code:
