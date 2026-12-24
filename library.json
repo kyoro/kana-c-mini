@@ -1,0 +1,18 @@
+{
+  "name": "kana-c-mini",
+  "version": "0.2.0",
+  "description": "Compact offline Japanese reading converter with KRD1 dictionary and small Viterbi engine",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": [
+    "espressif32",
+    "native"
+  ],
+  "build": {
+    "includeDir": "include",
+    "srcDir": "src",
+    "flags": [
+      "-fno-strict-aliasing"
+    ]
+  }
+}

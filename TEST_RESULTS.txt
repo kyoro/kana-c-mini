@@ -1,0 +1,30 @@
+Host checks on Linux x86_64 GCC 14.2, C99:
+- make test: PASS, workspace 21,892 bytes.
+- Eight official-dictionary regression checks: PASS.
+- Exhaustive actual C decoder vs upstream MoraCodec: 44,000 / 135,000 /
+  228,000 entries. Each entry's read and pron, lc, rc, word cost matched.
+  Longest decoded reading: 90 bytes. 407,000 entries total.
+- Exact old/new Viterbi token IDs and boundaries: 62/62 for each of three
+  dictionaries (186 total). Output: 61/62 exact for each; corrected missing
+  latter part of ありがとうございます by fixing FE/FF mora handling. No convert errors.
+- Standard workspace sizeof 21,892 B; Tiny sizeof 6,020 B, reader 424 B.
+  Tiny no-index 44k: all 39 short requests matched standard output.
+- Host performance, 1,240 conversions from test corpus, 135k dictionary:
+  old median 1.636 s, new median 0.927 s (three runs, x86_64 -Os).
+  MCU performance not measured.
+- ASan and UBSan on fixture and 62 real-dictionary sentences: PASS
+  (LeakSanitizer disabled due to environment).
+- ESP-IDF/CMake, Arduino, PlatformIO, ESP32-S3 hardware and Koyori
+  combined binary/audio integration: NOT TESTED.
+- Short numeric/counter normalization remains limited; original pruned
+  dictionaries have ambiguous and unknown readings. 100% correct language
+  reading is not claimed.
+
+Handoff packaging verification (Linux host):
+- Rebuilt clean: make test, make, test_production.py and profile_test.py PASS.
+- All four bundled dictionary SHA256 checks PASS.
+- CLI smoke test: status=0 for 本日のご利用ありがとうございます。
+- Original reference C files and Python dictionary baseline: git blob IDs
+  matched the three upstream IDs recorded in THIRD_PARTY_NOTICES.md.
+- No runtime source or dictionary changes for handoff; GitHub Actions,
+  macOS, target builds and device tests have not been executed in this pass.
