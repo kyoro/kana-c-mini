@@ -72,6 +72,7 @@ void setup() {
     return;
   }
   tts.voice.setVolume(VOLUME);
+  while (Serial.available()) Serial.read();          // noise of a USB-UART bridge at reset
   handle("日本語を入力してください。");
 }
 

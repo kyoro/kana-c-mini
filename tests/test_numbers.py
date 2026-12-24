@@ -11,7 +11,7 @@ failed = 0
 with tempfile.TemporaryDirectory() as tmp:
     exe = str(Path(tmp) / 'probe')
     subprocess.run(['cc', '-O2', '-std=c99', f'-I{root / "include"}', *map(str, sorted((root / 'src').glob('*.c'))),
-                    str(root / 'benchmarks/esp32s3/host_probe.c'), '-o', exe], check=True)
+                    str(root / 'benchmarks/esp32/host_probe.c'), '-o', exe], check=True)
 
     def convert(dictionary, flags, lines):
         out = subprocess.check_output([exe, str(root / 'dictionaries' / dictionary), str(flags)],

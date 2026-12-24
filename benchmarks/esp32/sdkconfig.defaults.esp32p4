@@ -1,0 +1,4 @@
+# Chip revision 3.x: 400 MHz, 128 KB L2 cache (defaults of ESP-IDF).
+# Console on UART0, the USB-to-UART bridge of most boards.
+CONFIG_ESP32P4_REV_MIN_300=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y

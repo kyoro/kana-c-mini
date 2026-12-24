@@ -23,7 +23,8 @@
   `jdict_analyze_nocost` were removed.
 - `kana-44k-tiny.krd` gained a 394-byte mora index. KRD1 is unchanged.
 - `-fno-strict-aliasing` is no longer needed.
-- Tested on XIAO ESP32-S3, alone and with Koyori-TTS Nano v2.0.1.
+- Tested on XIAO ESP32-S3 and Waveshare ESP32-P4-NANO, alone and with
+  Koyori-TTS Nano v2.0.1.
 
 ## 0.2.0 — handoff preparation (no runtime version change)
 - Added shared Claude Code / Codex project instructions, development context,

@@ -1,6 +1,6 @@
 # 開発引き継ぎ / Development handoff
 
-Status: v0.3.0 experimental, tested on ESP32-S3 hardware and with Koyori-TTS
+Status: v0.3.0 experimental, tested on ESP32-S3 and P4 hardware and with Koyori-TTS
 Nano; public-release gates remain open (RELEASE_CHECKLIST.md). This handoff contains only project-relevant context and is
 intended to be safe to commit to an OSS repository.
 
@@ -98,7 +98,7 @@ upstream code. Do not misrepresent it as an entirely original implementation.
 | tests/numbers.tsv, tests/test_numbers.py | Expected number readings |
 | tests/make_corpus.py | Synthetic stress sentences for compare_tokens.py |
 | tests/fuzz.c, tests/run_fuzz.py | Damaged dictionaries and text, with sanitizers |
-| benchmarks/esp32s3/ | Device timing, stack and host comparison |
+| benchmarks/esp32/ | Device timing, stack and host comparison |
 | examples/SpeakJapanese/, examples/ESP32P4Nano/ | I2S amplifier; Waveshare ESP32-P4-NANO |
 | examples/SerialSpeaker/ | Speaks lines typed over serial, on both boards |
 | examples/KoyoriSerial/ | Koyori without a speaker; PCM to WAV over USB |
@@ -132,7 +132,7 @@ See TEST_RESULTS.txt for original results. Linux x86_64 GCC 14.2:
 1. Measure reading accuracy on an independent labelled corpus with a compatible
    license (names, homographs, counters, dates, mixed Latin). Every quality
    change needs this number first; today there is none.
-2. Listen on a real speaker, run on ESP32-P4-NANO and with M5Unified.
+2. Have people judge the speech; run the M5Unified example.
 3. Optional user dictionary or pronunciation overrides for proper nouns.
 4. KRD1 successor: dropping the unused rank tables saves 3 to 21 KB and denser
    select samples would speed up lookup. Not worth a format break on its own.

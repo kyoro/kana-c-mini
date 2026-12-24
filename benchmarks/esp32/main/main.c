@@ -8,6 +8,7 @@
 #include "esp_heap_caps.h"
 #include "esp_partition.h"
 #include "esp_timer.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "kana_c.h"
@@ -40,10 +41,11 @@ static void bench(void *arg) {
         vTaskDelete(NULL);
     }
     size_t mapped = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    const unsigned mhz = esp_rom_get_cpu_ticks_per_us();
     int64_t t0 = esp_timer_get_time();
     int rc = kana_open(&reader, blob, part->size);
     int64_t t1 = esp_timer_get_time();
-    printf("I\topen=%d\topen_us=%lld\tworkspace=%u\treader=%u\tmmap_heap=%u\n", rc,
+    printf("I\ttarget=" CONFIG_IDF_TARGET "\tmhz=%u\topen=%d\topen_us=%lld\tworkspace=%u\treader=%u\tmmap_heap=%u\n", mhz, rc,
            (long long)(t1 - t0), (unsigned)sizeof workspace, (unsigned)sizeof reader,
            (unsigned)(before - mapped));
     for (unsigned m = 0; rc == 0 && m < sizeof modes / sizeof *modes; m++) {
@@ -63,7 +65,7 @@ static void bench(void *arg) {
             }
             qsort(cycles, REPEAT, sizeof *cycles, compare_u32);
             printf("R\t%u\t%d\t%u\t%u\t%u\t%s\n", line, status, (unsigned)n,
-                   (unsigned)(first / 240), (unsigned)(cycles[REPEAT / 2] / 240), output);
+                   (unsigned)(first / mhz), (unsigned)(cycles[REPEAT / 2] / mhz), output);
             p += n + (p[n] == '\n');
             vTaskDelay(1);
         }

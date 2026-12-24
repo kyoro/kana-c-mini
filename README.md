@@ -12,7 +12,7 @@ pure C99, no heap, no floating point, no OS. It needs about 7 KB of RAM and a
 0.6–5 MB dictionary in memory-mapped flash.*
 
 - **小さい**: RAM 6.8 KB(Tiny 設定は 2.3 KB)。PSRAM は不要です。
-- **速い**: ESP32-S3 で、ふつうの文が 1〜3 ミリ秒です。
+- **速い**: ふつうの文が、ESP32-S3 で 1〜3 ミリ秒、ESP32-P4 で 1 ミリ秒前後です。
 - **移植しやすい**: C99 と `<string.h>` だけで動きます。malloc、浮動小数点、OS には依存しません。
 - **候補を刈らない**: 元の形態素解析器と同じ経路を選びます。軽量化のために精度を落としていません。
 - **つなぎやすい**: 音声合成とは独立しています。Koyori-TTS Nano なら一行で話せます。
@@ -43,37 +43,51 @@ void loop() {}
 
 ## なぜ作ったか
 
-マイコンだけで日本語を話せるようになっても、渡せるのは「かな」だけでした。届いた通知や AI の返事のように、その場で決まる漢字かな交じり文を読むには、単語の切れ目と文脈を見て読みを決める必要があります。それを、通信も OS も PSRAM もなしで行う部品が欲しくて作りました。
+小さなマイコンの中だけで日本語の音声を作る。それを形にした2つのプロジェクトに感動したのが始まりです。
+
+- [sanoTTS-jp](https://github.com/ayutaz/sanoTTS-jp) は、漢字の解析から音声合成までを ESP32-S3 の中でやり遂げ、可能性を切り開きました。
+- [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) は、マイコンの日本語音声合成を、誰でもすぐ使えるライブラリーに仕上げました。その使い勝手の良さに、大きなインスピレーションを受けました。
+
+Koyori のマイコン版に渡すのは「かな」です。そこで、sanoTTS-jp の漢字を読む力を独立した部品にし、届いた通知や AI の返事のような漢字かな交じり文を、そのまま話せるようにしました。
 
 読みの質を軽さより優先すること、読めない文字を隠さないこと、どの音声合成にもつなげることを大切にしています。詳しくは[開発の動機](docs/MOTIVATION.md)をご覧ください。
 
 ## 実測値
 
-Seeed XIAO ESP32-S3、240 MHz、内蔵 SRAM のみ、QIO 80 MHz フラッシュ、ESP-IDF v5.5.7。
-[テスト文](tests/corpus.txt)62 文を変換し、出力は全件 PC 版と一致しました。
+PSRAM は使わず、[テスト文](tests/corpus.txt)のうち自然な 39 文を変換した時間です。
 
-| 辞書 | 語数 | 容量 | 自然な39文の中央値 | 同・最長 | 62文の合計 |
-|---|---:|---:|---:|---:|---:|
-| `kana-44k-tiny.krd` | 44,000 | 624 KB | 1.02 ms | 2.11 ms | 113 ms |
-| `kana-44k.krd` | 44,000 | 649 KB | 0.96 ms | 2.07 ms | 108 ms |
-| `kana-135k.krd`(推奨) | 135,000 | 1,996 KB | 1.33 ms | 2.62 ms | 150 ms |
-| `kana-228k.krd` | 228,000 | 4,917 KB | 1.47 ms | 3.40 ms | 166 ms |
+| 辞書 | 語数 | 容量 | ESP32-S3 中央値 / 最長 | ESP32-P4 中央値 / 最長 |
+|---|---:|---:|---:|---:|
+| `kana-44k-tiny.krd` | 44,000 | 624 KB | 1.02 / 2.11 ms | 0.48 / 1.00 ms |
+| `kana-44k.krd` | 44,000 | 649 KB | 0.96 / 2.07 ms | 0.47 / 0.98 ms |
+| `kana-135k.krd`(推奨) | 135,000 | 1,996 KB | 1.33 / 2.62 ms | 0.62 / 1.20 ms |
+| `kana-228k.krd` | 228,000 | 4,917 KB | 1.47 / 3.40 ms | 0.67 / 1.57 ms |
+
+漢字かな交じり文から音声までの速さ(135k 辞書と Koyori-TTS Nano、8 文、38.0 秒分)は次のとおりです。
+
+| ボード | 合成時間 | 実時間比 |
+|---|---:|---:|
+| XIAO ESP32-S3(240 MHz) | 14.9 秒 | 2.55 倍速 |
+| ESP32-P4-NANO(400 MHz) | 8.1 秒 | 4.70 倍速 |
+
+62 文すべての変換結果が、どちらのボードでも PC 版と一致しました。
 
 | メモリ | 標準 | Tiny |
 |---|---:|---:|
 | ワークスペース | 6,784 B | 2,348 B |
 | 句読点間の最大長(UTF-8) | 384 B | 128 B |
-| `kana_reader_t`(ESP32-S3) | 292 B | 292 B |
+| `kana_reader_t`(ESP32) | 292 B | 292 B |
 
-スタックは約 0.7 KB、コードと表は約 18 KB です(数詞の読みを外すと約 7 KB 減ります)。
+スタックは約 0.7〜0.8 KB、コードと表は ESP32-S3 で約 18 KB、ESP32-P4 で約 24 KB です(数詞の読みを外すと約 7 KB 減ります)。
 0.2.0 との比較や条件は [TEST_RESULTS.txt](TEST_RESULTS.txt) にあります。
 
 | 対象 | 確認した範囲 |
 |---|---|
-| ESP32-S3 | 実機で変換と Koyori の音声生成(PCM)まで |
-| ESP32-P4、ESP32-C3 | ビルドのみ |
+| ESP32-P4(ESP32-P4-NANO、rev 3.2) | 実機で変換、音声合成、スピーカーからの発音まで |
+| ESP32-S3(XIAO) | 実機で変換、音声合成、I2S 出力まで。スピーカーは未接続 |
+| ESP32-C3、rev 3.0 未満の ESP32-P4 | ビルドのみ |
 | macOS (arm64) | テスト一式 |
-| スピーカーから出る音、M5Unified のサンプル | 未確認 |
+| M5Unified のサンプル | 未確認 |
 
 ## PC で試す
 
@@ -157,12 +171,12 @@ CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読�
 | サンプル | 内容 | 確認 |
 |---|---|---|
 | [SpeakJapanese](examples/SpeakJapanese) | ESP32-S3 と I2S アンプ(MAX98357A) | XIAO ESP32-S3 で合成と I2S 出力まで。音は未確認 |
-| [ESP32P4Nano](examples/ESP32P4Nano) | Waveshare ESP32-P4-NANO の内蔵コーデックとスピーカー端子 | ビルドのみ |
-| [SerialSpeaker](examples/SerialSpeaker) | シリアルから打ち込んだ日本語を読み上げる。ESP32-S3 と ESP32-P4-NANO の両方に対応 | S3 で合成と I2S 出力まで。P4 はビルドのみ |
+| [ESP32P4Nano](examples/ESP32P4Nano) | Waveshare ESP32-P4-NANO の内蔵コーデックとスピーカー端子 | 実機でスピーカーから発音 |
+| [SerialSpeaker](examples/SerialSpeaker) | シリアルから打ち込んだ日本語を読み上げる。ESP32-S3 と ESP32-P4-NANO の両方に対応 | P4 は実機でスピーカーから発音。S3 は I2S 出力まで |
 | [KoyoriNano](examples/KoyoriNano) | Atom S3R と Echo Base(M5Unified) | 未確認 |
-| [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。音声を USB から WAV で受け取る | XIAO ESP32-S3 |
+| [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。音声を USB から WAV で受け取る | XIAO ESP32-S3、ESP32-P4-NANO |
 
-KoyoriSerial では、8 文、38.0 秒の音声を 14.9 秒で生成しました(2.55 倍速、PSRAM 不使用、内蔵ヒープの最小空き 196 KB)。
+XIAO での合成中も、内蔵ヒープは最小で 196 KB 空いていました(ESP32-P4-NANO では 416 KB)。
 
 - Koyori は一度に 64 音素までです。ヘルパーは `kana_chunk()` で区切り、断られたら短くします。
 - Koyori 自身が「は」を助詞と推定して読み替えることがあります(「1箱」→「ひとわこ」)。99 件中 2 件で起き、この API からは止められません。

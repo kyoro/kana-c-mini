@@ -16,6 +16,8 @@ p.add_argument('port'); p.add_argument('text', nargs='*'); p.add_argument('--wav
 a = p.parse_args()
 port = serial.Serial(a.port, 115200, timeout=20)
 time.sleep(3)
+port.write(b'\n')          # a USB-UART bridge may have sent noise on opening
+time.sleep(1)
 port.reset_input_buffer()
 
 def ask(command):

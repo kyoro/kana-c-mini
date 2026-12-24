@@ -31,11 +31,12 @@ Use this as a release gate rather than a declaration that every item is done.
 - [x] Linux and macOS CI.
 - [ ] CI builds of the PlatformIO and ESP-IDF examples.
 - [x] Dictionary parser bounds-checked and fuzzed with sanitizers.
-- [x] ESP-IDF (S3 run, P4 build only) and PlatformIO/Arduino (S3 run) targets,
+- [x] ESP-IDF and PlatformIO/Arduino targets run on ESP32-S3 and ESP32-P4,
   with memory, stack and timings.
-- [ ] M5Unified example built; ESP32-P4 run on hardware.
+- [ ] M5Unified example built.
 - [x] Koyori v2.0.1 on the device, PCM captured.
-- [ ] Listened to on a speaker; no unsupported
+- [x] Sound from the ESP32-P4-NANO speaker confirmed with its microphone.
+- [ ] Quality judged by a listener; no unsupported
   pronunciation, realtime, or resource guarantee.
 - [x] For first public experimental release, explicitly scope untested target
   features in README and release notes. Do not label production ready.

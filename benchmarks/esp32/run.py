@@ -2,7 +2,7 @@
 """Flash the benchmark with one dictionary, capture the serial report and
 compare every output with the host build. Run inside an ESP-IDF shell after
 `idf.py build`. This overwrites the partition table, app and dict partition."""
-import argparse, os, pathlib, subprocess, sys, time
+import argparse, json, os, pathlib, subprocess, sys, time
 import serial
 
 here = pathlib.Path(__file__).resolve().parent
@@ -10,18 +10,19 @@ root = here.parent.parent
 p = argparse.ArgumentParser()
 p.add_argument('--port', required=True)
 p.add_argument('--dict', default='kana-135k.krd')
+p.add_argument('--build', type=pathlib.Path, default=here / 'build')
 p.add_argument('--tag', default='run')
 p.add_argument('--skip-dict', action='store_true', help='dictionary is already in flash')
 a = p.parse_args()
 dictionary = root / 'dictionaries' / a.dict
-build = here / 'build'
+build = a.build
 
-files = ['0x0', build / 'bootloader/bootloader.bin', '0x8000',
-         build / 'partition_table/partition-table.bin', '0x10000', build / 'kana_c_bench.bin']
+flash = json.loads((build / 'flasher_args.json').read_text())
+files = [x for offset, name in flash['flash_files'].items() for x in (offset, build / name)]
 if not a.skip_dict:
     files += ['0x200000', dictionary]
-subprocess.run([sys.executable, '-m', 'esptool', '--chip', 'esp32s3', '-p', a.port, '-b', '921600',
-                'write_flash', '--flash_size', '8MB', *map(str, files)], check=True,
+subprocess.run([sys.executable, '-m', 'esptool', '--chip', flash['extra_esptool_args']['chip'], '-p', a.port, '-b', '921600',
+                'write_flash', *flash['write_flash_args'], *map(str, files)], check=True,
                stdout=subprocess.DEVNULL)
 lines, started = [], False
 deadline = time.time() + 180
@@ -45,8 +46,8 @@ else:
     sys.exit('timeout; last lines: ' + repr(lines[-5:]))
 
 corpus = (root / 'tests/corpus.txt').read_text().splitlines()
-probe = here / 'build/host_probe'
-subprocess.run(['cc', '-O2', '-std=c99', '-fno-strict-aliasing', f'-I{root}/include',
+probe = build / 'host_probe'
+subprocess.run(['cc', '-O2', '-std=c99', f'-I{root}/include',
                 *map(str, sorted((root / 'src').glob('*.c'))), str(here / 'host_probe.c'),
                 '-o', str(probe)], check=True)
 mode, results = None, {}

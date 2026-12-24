@@ -88,15 +88,23 @@ but have not been validated for KRD1 in this project.
 
 ## 3. Device verification
 
-Done on XIAO ESP32-S3; see TEST_RESULTS.txt. **Both procedures overwrite the
-partition table, the app and the data at 0x200000.** Back up the flash first:
+Done on XIAO ESP32-S3 and Waveshare ESP32-P4-NANO; see
+TEST_RESULTS.txt. **Both procedures overwrite the partition table, the app and
+the data at 0x200000.** Back up the flash first (0x1000000 for 16 MB), and check
+that the file has that size before going on:
 
 ```sh
 esptool --port PORT read-flash 0 0x800000 backup.bin
 ```
 
-Benchmark, in an ESP-IDF 5.5 shell (`benchmarks/esp32s3`, 8 MB flash). run.py
+Benchmark, in an ESP-IDF 5.5 shell (`benchmarks/esp32`, 8 MB flash). run.py
 flashes, measures, and compares every output with a host build:
+
+For ESP32-P4 (chip revision 3.x) use `esp32p4`:
+
+```sh
+idf.py set-target esp32s3
+```
 
 ```sh
 idf.py build
@@ -107,7 +115,7 @@ python run.py --port PORT --dict kana-135k.krd
 ```
 
 Koyori (`examples/KoyoriSerial`), with PlatformIO. The upload includes the
-dictionary:
+dictionary; add `-e p4_nano` for the ESP32-P4-NANO:
 
 ```sh
 pio run -t upload --upload-port PORT
