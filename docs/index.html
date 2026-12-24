@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kana-C Mini デモ動画</title>
+<meta name="description" content="ESP32-P4-NANO が、打ち込んだ漢字かな交じり文をネット接続なしで読み上げます。">
+<meta property="og:title" content="Kana-C Mini デモ動画">
+<meta property="og:image" content="https://kyoro.github.io/kana-c-mini/media/demo.jpg">
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1rem; font-family: system-ui, sans-serif; line-height: 1.8; }
+h1 { font-size: 1.4rem; }
+video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>マイコンだけで、漢字かな交じり文を読み上げる</h1>
+<video controls playsinline preload="metadata" poster="media/demo.jpg" src="media/demo.mp4"></video>
+<p>読み上げている文: 「小さなマイコンだけでかな漢字混じりの日本語を読み上げることができます。東京特許許可局」</p>
+<p>パソコンから送った文を、ESP32-P4-NANO が読み上げます。漢字の読みも音声も、ネット接続なしでボードの中で作っています。</p>
+<p><a href="https://github.com/kyoro/kana-c-mini">Kana-C Mini(GitHub)</a> ・ 音声合成: <a href="https://github.com/yossy79/Koyori-TTS-Nano">Koyori-TTS</a>(Koyori)</p>
+</body>
+</html>
