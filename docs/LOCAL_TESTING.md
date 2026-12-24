@@ -19,6 +19,8 @@ python3 tests/test_production.py
 python3 tests/profile_test.py
 python3 tests/test_numbers.py
 python3 tests/run_fuzz.py
+python3 tests/test_speech.py
+python3 tests/test_pio_dictionary.py
 (cd dictionaries && shasum -a 256 -c SHA256SUMS.txt)
 ./build/kana_cli dictionaries/kana-135k.krd '本日のご利用ありがとうございます。' pure
 ./build/kana_cli dictionaries/kana-135k.krd '今日は良い天気です。' koyori
@@ -104,14 +106,11 @@ idf.py build
 python run.py --port PORT --dict kana-135k.krd
 ```
 
-Koyori (`examples/KoyoriSerial`), with PlatformIO:
+Koyori (`examples/KoyoriSerial`), with PlatformIO. The upload includes the
+dictionary:
 
 ```sh
 pio run -t upload --upload-port PORT
-```
-
-```sh
-esptool --port PORT write-flash 0x200000 ../../dictionaries/kana-135k.krd
 ```
 
 ```sh

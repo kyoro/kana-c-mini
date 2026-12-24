@@ -61,6 +61,8 @@ https://github.com/ayutaz/sanoTTS-jp/blob/79fd28f71208ec9df6b80df024aded70b2f42a
 https://github.com/yossy79/Koyori-TTS-Nano (reference version v2.0.1).
 Only our integration examples and documented public API usage are present.
 examples/KoyoriSerial downloads Koyori from its own repository when built.
+include/KanaKoyori.h and the PlatformIO examples use the same public API.
+tests/stubs/KoyoriNano.h is our own stand-in with matching names, not Koyori code.
 No Koyori source, voices, weights or recordings are redistributed.
 Koyori code is described by its upstream as Apache-2.0; Koyori's model and
 voice terms are separate (Koyori Model License 2.0 / Koyori Voice Terms 1.0).
@@ -69,6 +71,13 @@ LICENSE-model.md and voice notices, plus separately installed SDK/library
 licenses (ESP-IDF, Arduino, M5Unified/M5GFX, etc.). Combined products have their
 own obligations; this repository does not relicense them or grant model rights.
 No upstream affiliation or endorsement is claimed.
+
+## Reference for an example: Espressif es8311 driver
+
+examples/ESP32P4Nano/Es8311.h was written for this project; its initialization
+order and register values follow https://github.com/espressif/esp-bsp
+components/es8311 (Apache-2.0, Copyright Espressif Systems). That driver is not
+bundled.
 
 ## Release policy
 

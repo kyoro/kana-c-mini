@@ -38,7 +38,18 @@ PCM was captured over USB and checked for length and level; nobody has listened
 to it on a speaker. 7 samples clipped in one of eight files.
 Koyori changed our は to わ in 2 of 99 converted lines (ひとはこ, はちきゅう).
 
+Speech helpers, same XIAO board, 135k, dictionary written by `pio run -t upload`:
+- examples/SpeakJapanese and examples/SerialSpeaker ran on the device: typed
+  sentences up to 13 s of speech, stop in mid-speech, speed change, backspace,
+  overlong lines and emoji behaved as documented. I2S ran with no amplifier
+  attached, so the sound itself has not been heard.
+- examples/ESP32P4Nano and SerialSpeaker build for ESP32-P4, chip revision 3.x
+  and below 3.0. Not run: no such board was connected.
+- tests/test_speech.py: 1,500 random texts reach the engine exactly as
+  kana_convert gives them, whatever length the engine accepts. ASan and UBSan.
+
 ESP-IDF example: built, flashed and run on the same board.
+examples/esp_idf also builds for ESP32-P4 and ESP32-C3. Not run there.
 ESP32-P4: benchmark builds with ESP-IDF v5.5.7. Not run.
 M5Unified example (examples/KoyoriNano): not built.
 

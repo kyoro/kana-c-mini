@@ -90,10 +90,17 @@ upstream code. Do not misrepresent it as an entirely original implementation.
 | tests/profile_test.py, tests/test_production.py | Host profile and regression checks |
 | examples/esp_idf/ | Flash-mapped ESP-IDF example and partition tables |
 | src/kana_num.c | Number, date and counter readings |
+| include/kana_speech.h, src/kana_speech.c | Text of any length to any speech engine, in C |
+| include/KanaKoyori.h | speakJapanese() with Koyori; header only, so Koyori stays optional |
+| include/kana_esp32.h | Dictionary from a flash partition; header only |
+| tools/pio_dictionary.py | PlatformIO: adds the dictionary to the upload |
+| tests/test_speech.py, tests/stubs/ | Speech helpers, with a stand-in for Koyori |
 | tests/numbers.tsv, tests/test_numbers.py | Expected number readings |
 | tests/make_corpus.py | Synthetic stress sentences for compare_tokens.py |
 | tests/fuzz.c, tests/run_fuzz.py | Damaged dictionaries and text, with sanitizers |
 | benchmarks/esp32s3/ | Device timing, stack and host comparison |
+| examples/SpeakJapanese/, examples/ESP32P4Nano/ | I2S amplifier; Waveshare ESP32-P4-NANO |
+| examples/SerialSpeaker/ | Speaks lines typed over serial, on both boards |
 | examples/KoyoriSerial/ | Koyori without a speaker; PCM to WAV over USB |
 | examples/KoyoriNano/ | Optional Arduino + Koyori / M5Unified example |
 | THIRD_PARTY_NOTICES.md | Provenance, licensing and attribution boundaries |
@@ -125,7 +132,7 @@ See TEST_RESULTS.txt for original results. Linux x86_64 GCC 14.2:
 1. Measure reading accuracy on an independent labelled corpus with a compatible
    license (names, homographs, counters, dates, mixed Latin). Every quality
    change needs this number first; today there is none.
-2. Listen on a real speaker, build the M5Unified example, run on ESP32-P4.
+2. Listen on a real speaker, run on ESP32-P4-NANO and with M5Unified.
 3. Optional user dictionary or pronunciation overrides for proper nouns.
 4. KRD1 successor: dropping the unused rank tables saves 3 to 21 KB and denser
    select samples would speed up lookup. Not worth a format break on its own.

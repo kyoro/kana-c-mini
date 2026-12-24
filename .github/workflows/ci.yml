@@ -1,4 +1,4 @@
-name: Host regression
+name: CI
 on:
   push:
   pull_request:
@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   host:
+    name: Tests (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -25,11 +26,72 @@ jobs:
           make clean
           make test CFLAGS='-O2 -Wall -Wextra -Werror -pedantic -std=c99'
           make
-          cc -Os -Wall -Wextra -Werror -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/jdict.c src/kana_c.c src/kana_num.c
+          cc -Os -Wall -Wextra -Werror -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/*.c
       - name: Regression
         run: |
           python3 tests/test_production.py
           python3 tests/profile_test.py
           python3 tests/test_numbers.py
+      - name: Speech helpers
+        run: |
+          python3 tests/test_speech.py
+          python3 tests/test_pio_dictionary.py
       - name: Fuzz with sanitizers
         run: python3 tests/run_fuzz.py 3000 ${{ github.run_number }}
+
+  platformio:
+    name: PlatformIO ${{ matrix.example }} (${{ matrix.env }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {example: SpeakJapanese, env: xiao_esp32s3, dict: '0x200000'}
+          - {example: SerialSpeaker, env: xiao_esp32s3, dict: '0x200000'}
+          - {example: SerialSpeaker, env: p4_nano, dict: '0x400000'}
+          - {example: SerialSpeaker, env: p4_nano_es, dict: '0x400000'}
+          - {example: KoyoriSerial, env: xiao_esp32s3, dict: '0x200000'}
+          - {example: KoyoriNano, env: atoms3r, dict: '0x200000'}
+          - {example: ESP32P4Nano, env: p4_nano, dict: '0x400000'}
+          - {example: ESP32P4Nano, env: p4_nano_es, dict: '0x400000'}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.env }}-${{ hashFiles(format('examples/{0}/platformio.ini', matrix.example)) }}
+      - run: pip install https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.2.2.zip
+      - name: Build, with this library installed from git as users do
+        run: |
+          cp -r examples/${{ matrix.example }} "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app"
+          sed -i "s|symlink://../..|git+file://$GITHUB_WORKSPACE|" platformio.ini
+          grep -q "git+file" platformio.ini
+          pio run -e ${{ matrix.env }} | tee build.log
+          grep "upload includes kana-135k.krd at ${{ matrix.dict }}" build.log
+        shell: bash
+
+  esp-idf:
+    name: ESP-IDF ${{ matrix.path }} (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {path: examples/esp_idf, target: esp32s3}
+          - {path: examples/esp_idf, target: esp32p4}
+          - {path: examples/esp_idf, target: esp32c3}
+          - {path: benchmarks/esp32s3, target: esp32s3}
+          - {path: benchmarks/esp32s3, target: esp32p4}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.7
+          target: ${{ matrix.target }}
+          path: ${{ matrix.path }}

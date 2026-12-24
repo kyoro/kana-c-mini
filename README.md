@@ -15,9 +15,37 @@ pure C99, no heap, no floating point, no OS. It needs about 7 KB of RAM and a
 - **速い**: ESP32-S3 で、ふつうの文が 1〜3 ミリ秒です。
 - **移植しやすい**: C99 と `<string.h>` だけで動きます。malloc、浮動小数点、OS には依存しません。
 - **候補を刈らない**: 元の形態素解析器と同じ経路を選びます。軽量化のために精度を落としていません。
-- 音声合成エンジンとは独立しています。[Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) と組み合わせるサンプルがあります。
+- **つなぎやすい**: 音声合成とは独立しています。Koyori-TTS Nano なら一行で話せます。
 
 > **実験版 (0.3.0)**。辞書にない語、人名、地名、同形異音語は読み間違えます。正しい読みを保証するものではありません。
+
+## 一行で話す
+
+[Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano) と組み合わせるヘルパーが入っています。
+
+```cpp
+#include <KanaKoyori.h>
+#include <KoyoriNanoI2S.h>
+
+KoyoriNanoI2S speaker;
+KanaKoyori tts;
+
+void setup() {
+  speaker.begin(1, 2, 3);        // BCLK, WS, DOUT
+  tts.begin(speaker);
+  tts.speakJapanese("12月24日、午後7時30分に東京駅で待ち合わせです。");
+}
+void loop() {}
+```
+
+長い文章も自動で区切って話します。ほかの音声合成には、C の [`kana_speak()`](include/kana_speech.h) に「かなを話す関数」を渡します。
+はじめての方は [PlatformIO チュートリアル](docs/PLATFORMIO.md) からどうぞ。
+
+## なぜ作ったか
+
+マイコンだけで日本語を話せるようになっても、渡せるのは「かな」だけでした。届いた通知や AI の返事のように、その場で決まる漢字かな交じり文を読むには、単語の切れ目と文脈を見て読みを決める必要があります。それを、通信も OS も PSRAM もなしで行う部品が欲しくて作りました。
+
+読みの質を軽さより優先すること、読めない文字を隠さないこと、どの音声合成にもつなげることを大切にしています。詳しくは[開発の動機](docs/MOTIVATION.md)をご覧ください。
 
 ## 実測値
 
@@ -43,9 +71,9 @@ Seeed XIAO ESP32-S3、240 MHz、内蔵 SRAM のみ、QIO 80 MHz フラッシュ�
 | 対象 | 確認した範囲 |
 |---|---|
 | ESP32-S3 | 実機で変換と Koyori の音声生成(PCM)まで |
-| ESP32-P4 | ビルドのみ |
+| ESP32-P4、ESP32-C3 | ビルドのみ |
 | macOS (arm64) | テスト一式 |
-| スピーカー出力、M5Unified のサンプル | 未確認 |
+| スピーカーから出る音、M5Unified のサンプル | 未確認 |
 
 ## PC で試す
 
@@ -121,16 +149,22 @@ python "$IDF_PATH/components/partition_table/parttool.py" --port PORT write_part
 
 CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読みを外します。
 
-### Arduino / PlatformIO と Koyori-TTS Nano
+### Arduino / PlatformIO
 
-| サンプル | 内容 |
-|---|---|
-| [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。USB から文を送り、音声を WAV で受け取る。XIAO ESP32-S3 で確認済み |
-| [KoyoriNano](examples/KoyoriNano) | M5Unified のスピーカーで再生(ビルドと再生は未確認) |
+`lib_deps` に追加するだけで使えます。`partitions.csv` に `dict` 区画があれば、`pio run -t upload` が辞書も書き込みます。
+手順は [PlatformIO チュートリアル](docs/PLATFORMIO.md) にあります。
+
+| サンプル | 内容 | 確認 |
+|---|---|---|
+| [SpeakJapanese](examples/SpeakJapanese) | ESP32-S3 と I2S アンプ(MAX98357A) | XIAO ESP32-S3 で合成と I2S 出力まで。音は未確認 |
+| [ESP32P4Nano](examples/ESP32P4Nano) | Waveshare ESP32-P4-NANO の内蔵コーデックとスピーカー端子 | ビルドのみ |
+| [SerialSpeaker](examples/SerialSpeaker) | シリアルから打ち込んだ日本語を読み上げる。ESP32-S3 と ESP32-P4-NANO の両方に対応 | S3 で合成と I2S 出力まで。P4 はビルドのみ |
+| [KoyoriNano](examples/KoyoriNano) | Atom S3R と Echo Base(M5Unified) | 未確認 |
+| [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。音声を USB から WAV で受け取る | XIAO ESP32-S3 |
 
 KoyoriSerial では、8 文、38.0 秒の音声を 14.9 秒で生成しました(2.55 倍速、PSRAM 不使用、内蔵ヒープの最小空き 196 KB)。
 
-- Koyori は一度に 64 音素までです。サンプルは `kana_chunk()` で区切り、断られたら短くします。
+- Koyori は一度に 64 音素までです。ヘルパーは `kana_chunk()` で区切り、断られたら短くします。
 - Koyori 自身が「は」を助詞と推定して読み替えることがあります(「1箱」→「ひとわこ」)。99 件中 2 件で起き、この API からは止められません。
 - 本リポジトリーに Koyori のコード、モデル、音声は含みません。[モデル規約](https://github.com/yossy79/Koyori-TTS-Nano/blob/v2.0.1/LICENSE-model.md)と話者の利用条件に従ってください。
 
@@ -140,7 +174,7 @@ KoyoriSerial では、8 文、38.0 秒の音声を 14.9 秒で生成しました
 ポインターで読めるフラッシュです。小さくするには、全ファイルに同じ定義を付けます。
 
 ```sh
-cc -Os -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/jdict.c src/kana_c.c src/kana_num.c
+cc -Os -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/jdict.c src/kana_c.c src/kana_num.c src/kana_speech.c
 ```
 
 長すぎる入力は `KANA_ESEGMENT` か `KANA_EWORK` になります。句読点で区切るか、`KANA_ARENA_BYTES` などを増やしてください。
@@ -155,6 +189,14 @@ cc -Os -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/jdict.c
 
 テストと辞書の再生成は [LOCAL_TESTING.md](docs/LOCAL_TESTING.md)、設計は [DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md)、
 辞書形式は [FORMAT.md](FORMAT.md)、参加方法は [CONTRIBUTING.md](CONTRIBUTING.md) を見てください。
+
+## 謝辞
+
+- [sanoTTS-jp](https://github.com/ayutaz/sanoTTS-jp)(ayutaz さん): 辞書の読み出しと解析の土台です。元のコードは、改良版が同じ答えを出すかを確かめる基準にもなっています。
+- 奈良先端科学技術大学院大学、The UniDic Consortium、名古屋工業大学 / HTS Working Group: 読みの正しさを支える辞書データの作成者です。
+- [Koyori-TTS Nano](https://github.com/yossy79/Koyori-TTS-Nano)(yossy さん): かなを自然な声にしてくれる音声合成エンジンです。
+
+何をどう使ったか、そのほかの OSS については[謝辞](docs/ACKNOWLEDGEMENTS.md)に詳しく書きました。心より感謝します。
 
 ## ライセンス
 

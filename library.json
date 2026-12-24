@@ -1,7 +1,7 @@
 {
   "name": "kana-c-mini",
   "version": "0.3.0",
-  "description": "Offline Japanese kanji-to-kana converter for microcontrollers. Pure C99, no heap.",
+  "description": "Offline Japanese kanji-to-kana converter for microcontrollers. Pure C99, no heap. Speaks kanji text with Koyori-TTS Nano in one call.",
   "license": "MIT",
   "frameworks": "*",
   "platforms": [
@@ -10,7 +10,8 @@
   ],
   "build": {
     "includeDir": "include",
-    "srcDir": "src"
+    "srcDir": "src",
+    "extraScript": "tools/pio_dictionary.py"
   },
   "authors": [
     {
@@ -19,13 +20,54 @@
       "maintainer": true
     }
   ],
-  "headers": "kana_c.h",
+  "headers": [
+    "kana_c.h",
+    "kana_speech.h"
+  ],
   "export": {
     "exclude": [
       "repro",
       "build",
       "tests",
-      "benchmarks"
+      "benchmarks",
+      "**/.pio"
     ]
-  }
+  },
+  "keywords": "japanese, kanji, kana, furigana, tts, speech, text-to-speech, nlp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kyoro/kana-c-mini.git"
+  },
+  "examples": [
+    {
+      "name": "SpeakJapanese",
+      "base": "examples/SpeakJapanese",
+      "files": [
+        "platformio.ini",
+        "partitions.csv",
+        "SpeakJapanese.ino"
+      ]
+    },
+    {
+      "name": "SerialSpeaker",
+      "base": "examples/SerialSpeaker",
+      "files": [
+        "platformio.ini",
+        "partitions.csv",
+        "partitions_16MB.csv",
+        "SerialSpeaker.ino",
+        "Es8311.h"
+      ]
+    },
+    {
+      "name": "ESP32P4Nano",
+      "base": "examples/ESP32P4Nano",
+      "files": [
+        "platformio.ini",
+        "partitions.csv",
+        "ESP32P4Nano.ino",
+        "Es8311.h"
+      ]
+    }
+  ]
 }

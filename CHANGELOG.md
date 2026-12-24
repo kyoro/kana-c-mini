@@ -5,6 +5,12 @@
   paths and output: no rank tables, one best predecessor per position and
   matrix row, one node per end and matrix column, recycling of dead nodes.
 - `KANA_NUMBERS`: numbers, dates, times, units and counters. Off by default.
+- `KanaKoyori` speaks kanji text with Koyori-TTS Nano in one call;
+  `kana_speak()` does the same in C for any speech engine.
+- PlatformIO: `pio run -t upload` also writes the dictionary
+  (`custom_kana_dictionary`). Tutorial in docs/PLATFORMIO.md.
+- Examples for I2S amplifiers and the Waveshare ESP32-P4-NANO speaker, and one
+  that speaks what is typed into the serial monitor.
 - `kana_chunk()` splits converted text for backends with a length limit.
 - Text with characters outside the category table (emoji, rare kanji) is
   converted and flagged instead of failing with `KANA_EANALYZE`.

@@ -17,7 +17,7 @@ Use this as a release gate rather than a declaration that every item is done.
 - [ ] Ensure public source and *each* binary/dictionary artifact include full
   required notices. If publishing a combined TTS firmware, review its model,
   voice and dependency terms separately. Library manifest MIT is code-only.
-- [x] Account: https://github.com/kyoro (repository not created yet).
+- [x] Account: https://github.com/kyoro (private repository created 2026-12-24).
 - [ ] Confirm repository name, maintainer/contact, public README and
   no claim of affiliation; check rights to name and supplied corpus.
 - [ ] Review file contents and Git history for secrets, personal details and
@@ -28,7 +28,8 @@ Use this as a release gate rather than a declaration that every item is done.
 - [x] Historical Linux host tests, 407k entry comparison, 186 token path
   comparison, Tiny compatibility and sanitizer runs recorded (TEST_RESULTS.txt).
 - [x] Local macOS host suite and full pinned regeneration.
-- [ ] Linux and macOS CI (runs only once the repository is on GitHub).
+- [x] Linux and macOS CI.
+- [ ] CI builds of the PlatformIO and ESP-IDF examples.
 - [x] Dictionary parser bounds-checked and fuzzed with sanitizers.
 - [x] ESP-IDF (S3 run, P4 build only) and PlatformIO/Arduino (S3 run) targets,
   with memory, stack and timings.
