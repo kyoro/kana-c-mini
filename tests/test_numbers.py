@@ -1,6 +1,6 @@
 """Number, date and counter readings (KANA_NUMBERS) with every dictionary, and
 proof that text without digits is not affected by the flag."""
-import subprocess, sys, tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
@@ -10,7 +10,7 @@ corpus = (root / 'tests/corpus.txt').read_text(encoding='utf-8').splitlines()
 failed = 0
 with tempfile.TemporaryDirectory() as tmp:
     exe = str(Path(tmp) / 'probe')
-    subprocess.run(['cc', '-O2', '-std=c99', f'-I{root / "include"}', *map(str, sorted((root / 'src').glob('*.c'))),
+    subprocess.run([os.environ.get('CC', 'cc'), '-O2', '-std=c99', f'-I{root / "include"}', *map(str, sorted((root / 'src').glob('*.c'))),
                     str(root / 'benchmarks/esp32/host_probe.c'), '-o', exe], check=True)
 
     def convert(dictionary, flags, lines):

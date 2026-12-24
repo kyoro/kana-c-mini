@@ -7,12 +7,17 @@ permissions:
   contents: read
 jobs:
   host:
-    name: Tests (${{ matrix.os }})
+    name: Tests (${{ matrix.cc }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - {cc: gcc, cxx: g++}
+          - {cc: clang, cxx: clang++}
+    runs-on: ubuntu-latest
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -29,10 +34,11 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "v$v"; fi
       - name: Build without warnings
         run: |
+          "$CC" --version
           make clean
           make test CFLAGS='-O2 -Wall -Wextra -Werror -pedantic -std=c99'
           make
-          cc -Os -Wall -Wextra -Werror -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/*.c
+          "$CC" -Os -Wall -Wextra -Werror -std=c99 -DKANA_PROFILE_TINY=1 -DKANA_NO_NUMBERS -Iinclude -c src/*.c
       - name: Regression
         run: |
           python3 tests/test_production.py

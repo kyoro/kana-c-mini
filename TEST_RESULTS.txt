@@ -72,7 +72,7 @@ Speech helpers, same XIAO board, 135k, dictionary written by `pio run -t upload`
 ESP-IDF example: built, flashed and run on the same board.
 examples/esp_idf also builds for ESP32-P4 and ESP32-C3. Not run there.
 M5Unified example (examples/KoyoriNano): built in CI. Not run.
-CI: Linux and macOS host tests, 9 PlatformIO and 5 ESP-IDF builds pass.
+CI: Linux and macOS host tests (macOS until 1.0.0, then GCC and Clang on Linux), 9 PlatformIO and 5 ESP-IDF builds pass.
 
 Host: macOS arm64, Apple clang 21, Python 3.14.
 - make test, test_production.py, profile_test.py, test_numbers.py: PASS.

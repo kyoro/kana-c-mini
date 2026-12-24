@@ -96,7 +96,8 @@ PSRAM は使わず、[テスト文](tests/corpus.txt)のうち自然な 39 文�
 | ESP32-P4(ESP32-P4-NANO、rev 3.2) | 実機で変換、音声合成、スピーカーからの発音まで |
 | ESP32-S3(XIAO) | 実機で変換、音声合成、I2S 出力まで。スピーカーは未接続 |
 | ESP32-C3、rev 3.0 未満の ESP32-P4 | ビルドのみ |
-| Linux、macOS | テスト一式(CI) |
+| Linux(GCC、Clang) | テスト一式(CI) |
+| macOS (arm64) | テスト一式(手元) |
 | M5Unified のサンプル(Atom S3R) | ビルドのみ |
 
 ## PC で試す

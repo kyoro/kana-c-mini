@@ -1,6 +1,6 @@
 """Build tests/fuzz.c with sanitizers and run several seeds in parallel.
 Usage: run_fuzz.py [ROUNDS_PER_SEED] [FIRST_SEED]"""
-import subprocess, sys, tempfile
+import os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,7 +16,7 @@ dictionaries = [root / 'dictionaries/kana-44k.krd', root / 'dictionaries/kana-44
 
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / 'fuzz'
-    subprocess.run(['cc', '-O1', '-g', '-std=c99', '-fsanitize=address,undefined',
+    subprocess.run([os.environ.get('CC', 'cc'), '-O1', '-g', '-std=c99', '-fsanitize=address,undefined',
                     '-fno-sanitize-recover=all', f'-I{root / "include"}',
                     *map(str, sorted((root / 'src').glob('*.c'))), str(root / 'tests/fuzz.c'),
                     '-o', str(exe)], check=True)
