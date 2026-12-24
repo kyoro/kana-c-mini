@@ -16,8 +16,12 @@ typedef int (*kana_put_t)(void *ctx, uint32_t cp);
  * *counted tells whether a counter was included. When 0 is returned, *rc is
  * the length of a number to keep as text (the 32 of ESP32), or 0. */
 #ifdef KANA_NO_NUMBERS
-#define kana_number(s, prev, flags, counted, put, ctx, rc) \
-    ((void)(s), (void)(prev), (void)(flags), (void)(put), (void)(ctx), *(counted) = 0, *(rc) = 0, (size_t)0)
+static inline size_t kana_number(const char *s, uint32_t prev, unsigned flags, int *counted,
+                                 kana_put_t put, void *ctx, int *rc) {
+    (void)s; (void)prev; (void)flags; (void)put; (void)ctx;
+    *counted = 0; *rc = 0;
+    return 0;
+}
 #else
 size_t kana_number(const char *s, uint32_t prev, unsigned flags, int *counted,
                    kana_put_t put, void *ctx, int *rc);
