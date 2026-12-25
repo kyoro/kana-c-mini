@@ -105,6 +105,8 @@ pio run -e p4_nano -t upload -t monitor
 | `/s 1.2` | 速さ(0.5〜2) |
 | `/p 1.1` | 声の高さ(0.5〜2) |
 
+USB スピーカーで読み上げるには、ESP-IDF 用の [examples/UsbSpeaker](../examples/UsbSpeaker) を使います(ESP32-P4-NANO)。
+
 ## 辞書を選ぶ
 
 | `custom_kana_dictionary` | 容量 | 向いている用途 |

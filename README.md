@@ -172,6 +172,8 @@ idf.py -p PORT flash
 python "$IDF_PATH/components/partition_table/parttool.py" --port PORT write_partition --partition-name dict --input ../../dictionaries/kana-44k-tiny.krd
 ```
 
+ESP-IDF で漢字から音声まで行う例は [examples/UsbSpeaker](examples/UsbSpeaker) です。ESP32-P4-NANO につないだ USB スピーカーで読み上げます。
+
 CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読みを外します。
 
 ### Arduino / PlatformIO
@@ -184,6 +186,7 @@ CMake 変数 `KANA_TINY=ON` で Tiny 設定、`KANA_NO_NUMBERS=ON` で数の読�
 | [SpeakJapanese](examples/SpeakJapanese) | ESP32-S3 と I2S アンプ(MAX98357A) | XIAO ESP32-S3 で合成と I2S 出力まで。音は未確認 |
 | [ESP32P4Nano](examples/ESP32P4Nano) | Waveshare ESP32-P4-NANO の内蔵コーデックとスピーカー端子 | 実機でスピーカーから発音 |
 | [SerialSpeaker](examples/SerialSpeaker) | シリアルから打ち込んだ日本語を読み上げる。ESP32-S3 と ESP32-P4-NANO の両方に対応 | P4 は実機でスピーカーから発音。S3 は I2S 出力まで |
+| [UsbSpeaker](examples/UsbSpeaker) | ESP32-P4-NANO と USB スピーカー(ESP-IDF)。抜き差しに対応し、最大音量で読み上げる | 実機でスピーカーから発音 |
 | [KoyoriNano](examples/KoyoriNano) | Atom S3R と Echo Base(M5Unified) | ビルドのみ |
 | [KoyoriSerial](examples/KoyoriSerial) | スピーカー不要。音声を USB から WAV で受け取る | XIAO ESP32-S3、ESP32-P4-NANO |
 

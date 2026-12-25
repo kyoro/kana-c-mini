@@ -69,6 +69,22 @@ Speech helpers, same XIAO board, 135k, dictionary written by `pio run -t upload`
 - tests/test_speech.py: 1,500 random texts reach the engine exactly as
   kana_convert gives them, whatever length the engine accepts. ASan and UBSan.
 
+examples/UsbSpeaker on ESP32-P4-NANO (rev 3.2, 400 MHz, ESP-IDF 5.5.7, PSRAM not used,
+228k, Koyori v2.0.1), added after 1.0.0. USB speaker 1908:2220, 48 kHz stereo:
+- A laptop microphone recorded the speech; its spectrum fits the same text
+  synthesized on the host better (0.60 to 0.68) than other texts (0.41 to 0.49).
+- First sound 21 to 111 ms after the line; no failed USB packets in these runs.
+  Minimum free internal heap 296,416 B.
+- recovery.py: 20 of 20 resets, 10 of 10 restarts and 13 of 13 software reconnects
+  brought the speaker back, 3 of them while speaking.
+- Unplugged by hand while speaking and while silent, with this speaker and another
+  one (0020:0b21): it spoke again every time. Done with the build before it was
+  moved into this repository; the USB code is the same.
+- Volume: loudest at the maximum the speaker reports (0x80F0), silent or nearly so
+  at 0x8000, 0x0000 and 0x7FFF.
+- Not tested: switching the board's power off and on, hours of use, a UAC 1.0
+  speaker without 48 kHz.
+
 ESP-IDF example: built, flashed and run on the same board.
 examples/esp_idf also builds for ESP32-P4 and ESP32-C3. Not run there.
 M5Unified example (examples/KoyoriNano): built in CI. Not run.

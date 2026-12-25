@@ -48,6 +48,7 @@ GitHub 上のフォークではありませんが、次のものを取り込ん�
 |---|---|
 | [ESP-IDF](https://github.com/espressif/esp-idf)、[Arduino core for ESP32](https://github.com/espressif/arduino-esp32)(Espressif) | ESP32 用のビルド、計測、サンプル |
 | [es8311 ドライバー](https://github.com/espressif/esp-bsp/tree/master/components/es8311)(Espressif、Apache-2.0) | ESP32-P4-NANO のサンプルで、初期化の手順とレジスター値を参考にし、再生に必要な分だけを書き起こしました |
+| [ESP-DSP](https://github.com/espressif/esp-dsp)(Espressif、Apache-2.0) | USB スピーカーのサンプルで、Koyori の FFT に使用。ビルド時に取得します |
 | [Waveshare の公開資料](https://docs.waveshare.com/ESP32-P4-NANO) | ESP32-P4-NANO の配線の確認 |
 | [PlatformIO](https://platformio.org/)、[pioarduino](https://github.com/pioarduino/platform-espressif32) | サンプルのビルドと書き込み |
 | [M5Unified、M5GFX](https://github.com/m5stack/M5Unified)(M5Stack) | M5Stack 用サンプルの音声出力 |

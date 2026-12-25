@@ -21,6 +21,7 @@ python3 tests/test_numbers.py
 python3 tests/run_fuzz.py
 python3 tests/test_speech.py
 python3 tests/test_pio_dictionary.py
+python3 tests/test_usb_speaker.py
 (cd dictionaries && shasum -a 256 -c SHA256SUMS.txt)
 ./build/kana_cli dictionaries/kana-135k.krd '本日のご利用ありがとうございます。' pure
 ./build/kana_cli dictionaries/kana-135k.krd '今日は良い天気です。' koyori
