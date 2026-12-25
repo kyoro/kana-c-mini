@@ -101,6 +101,8 @@ upstream code. Do not misrepresent it as an entirely original implementation.
 | benchmarks/esp32/ | Device timing, stack and host comparison |
 | examples/SpeakJapanese/, examples/ESP32P4Nano/ | I2S amplifier; Waveshare ESP32-P4-NANO |
 | examples/SerialSpeaker/ | Speaks lines typed over serial, on both boards |
+| examples/UsbSpeaker/ | Speaks lines typed over serial on a USB speaker; ESP32-P4-NANO, ESP-IDF, downloads Koyori when configured |
+| tests/test_usb_speaker.py | Its text preparation and loudness, on the host |
 | examples/KoyoriSerial/ | Koyori without a speaker; PCM to WAV over USB |
 | examples/KoyoriNano/ | Optional Arduino + Koyori / M5Unified example |
 | THIRD_PARTY_NOTICES.md | Provenance, licensing and attribution boundaries |

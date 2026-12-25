@@ -48,6 +48,7 @@ jobs:
         run: |
           python3 tests/test_speech.py
           python3 tests/test_pio_dictionary.py
+          python3 tests/test_usb_speaker.py
       - name: Fuzz with sanitizers
         run: python3 tests/run_fuzz.py 3000 ${{ github.run_number }}
 
@@ -97,6 +98,7 @@ jobs:
           - {path: examples/esp_idf, target: esp32s3}
           - {path: examples/esp_idf, target: esp32p4}
           - {path: examples/esp_idf, target: esp32c3}
+          - {path: examples/UsbSpeaker, target: esp32p4}
           - {path: benchmarks/esp32, target: esp32s3}
           - {path: benchmarks/esp32, target: esp32p4}
     runs-on: ubuntu-latest

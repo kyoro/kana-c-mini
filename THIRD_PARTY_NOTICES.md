@@ -61,6 +61,8 @@ https://github.com/ayutaz/sanoTTS-jp/blob/79fd28f71208ec9df6b80df024aded70b2f42a
 https://github.com/yossy79/Koyori-TTS-Nano (reference version v2.0.1).
 Only our integration examples and documented public API usage are present.
 examples/KoyoriSerial downloads Koyori from its own repository when built.
+examples/UsbSpeaker does so too, pinned to a commit, and downloads Espressif's
+esp-dsp (Apache-2.0) with the ESP-IDF component manager.
 include/KanaKoyori.h and the PlatformIO examples use the same public API.
 tests/stubs/KoyoriNano.h is our own stand-in with matching names, not Koyori code.
 No Koyori source, voices, weights or recordings are redistributed.

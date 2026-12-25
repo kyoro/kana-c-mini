@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `examples/UsbSpeaker`: speaks what is typed over serial on a USB speaker at the
+  host port of the Waveshare ESP32-P4-NANO. ESP-IDF only; survives unplugging.
+
 ## 1.0.0 — 2026-12-24
 
 First public release. From here on the API in `include/kana_c.h`,

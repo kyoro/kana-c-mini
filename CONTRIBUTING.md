@@ -16,6 +16,7 @@ python3 tests/test_numbers.py
 python3 tests/run_fuzz.py
 python3 tests/test_speech.py
 python3 tests/test_pio_dictionary.py
+python3 tests/test_usb_speaker.py
 ```
 
 Changes to `src/jdict.c` must also keep the token paths of the upstream
