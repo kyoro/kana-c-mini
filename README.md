@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
 
 漢字かな交じり文を、マイコンの中だけで「読み」に変換する C ライブラリです。
-音声合成と組み合わせると、打ち込んだ日本語をそのまま話せます。
+ローカルでの音声合成と組み合わせると、打ち込んだ日本語を生成時間無しでリアルタイムに喋らせることができます。
 
 [![ESP32-P4-NANO が、パソコンから送った日本語を読み上げるデモ動画](docs/media/demo.jpg)](https://kyoro.github.io/kana-c-mini/)
 
-**▶ [デモ動画を見る](https://kyoro.github.io/kana-c-mini/)**(8 秒、音が出ます)。パソコンから送った「小さなマイコンだけでかな漢字混じりの日本語を読み上げることができます。東京特許許可局」を、ESP32-P4-NANO が読み上げます。漢字の読みも音声も、ネット接続なしでボードの中で作っています。使ったのは [SerialSpeaker](examples/SerialSpeaker) です。<br>
+**▶ [デモ動画を見る](https://kyoro.github.io/kana-c-mini/)**(8 秒、音が出ます)。パソコンから送った「小さなマイコンだけでかな漢字混じりの日本語を読み上げることができます。東京特許許可局」を、生成待ち時間なしで、リアルタイムにESP32-P4-NANO が読み上げます。漢字の読みも音声も、ネット接続なしでボードの中で作っています。使ったのは [SerialSpeaker](examples/SerialSpeaker) です。<br>
 音声合成: [Koyori-TTS](https://github.com/yossy79/Koyori-TTS-Nano)(Koyori)
 
 ```
