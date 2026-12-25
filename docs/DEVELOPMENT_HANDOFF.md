@@ -1,6 +1,6 @@
 # 開発引き継ぎ / Development handoff
 
-Status: v1.0.0, tested on ESP32-S3 and P4 hardware and with Koyori-TTS Nano.
+Status: v1.0.1, tested on ESP32-S3 and P4 hardware and with Koyori-TTS Nano.
 See RELEASE_CHECKLIST.md before a release. This handoff contains only project-relevant context and is
 intended to be safe to commit to an OSS repository.
 

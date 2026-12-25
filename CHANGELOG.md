@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 — 2026-12-25
+
+A new example. The library and the dictionaries are the same as in 1.0.0.
 
 - `examples/UsbSpeaker`: speaks what is typed over serial on a USB speaker at the
   host port of the Waveshare ESP32-P4-NANO. ESP-IDF only; survives unplugging.

@@ -70,7 +70,7 @@ Speech helpers, same XIAO board, 135k, dictionary written by `pio run -t upload`
   kana_convert gives them, whatever length the engine accepts. ASan and UBSan.
 
 examples/UsbSpeaker on ESP32-P4-NANO (rev 3.2, 400 MHz, ESP-IDF 5.5.7, PSRAM not used,
-228k, Koyori v2.0.1), added after 1.0.0. USB speaker 1908:2220, 48 kHz stereo:
+228k, Koyori v2.0.1), added in 1.0.1. USB speaker 1908:2220, 48 kHz stereo:
 - A laptop microphone recorded the speech; its spectrum fits the same text
   synthesized on the host better (0.60 to 0.68) than other texts (0.41 to 0.49).
 - First sound 21 to 111 ms after the line; no failed USB packets in these runs.
@@ -88,7 +88,7 @@ examples/UsbSpeaker on ESP32-P4-NANO (rev 3.2, 400 MHz, ESP-IDF 5.5.7, PSRAM not
 ESP-IDF example: built, flashed and run on the same board.
 examples/esp_idf also builds for ESP32-P4 and ESP32-C3. Not run there.
 M5Unified example (examples/KoyoriNano): built in CI. Not run.
-CI: Linux and macOS host tests (macOS until 1.0.0, then GCC and Clang on Linux), 9 PlatformIO and 5 ESP-IDF builds pass.
+CI: Linux and macOS host tests (macOS until 1.0.0, then GCC and Clang on Linux), 9 PlatformIO and 5 ESP-IDF builds pass (6 since 1.0.1).
 
 Host: macOS arm64, Apple clang 21, Python 3.14.
 - make test, test_production.py, profile_test.py, test_numbers.py: PASS.

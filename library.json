@@ -1,6 +1,6 @@
 {
   "name": "kana-c-mini",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Offline Japanese kanji-to-kana converter for microcontrollers. Pure C99, no heap. Speaks kanji text with Koyori-TTS Nano in one call.",
   "license": "MIT",
   "frameworks": "*",

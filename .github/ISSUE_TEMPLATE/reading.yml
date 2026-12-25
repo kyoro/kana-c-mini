@@ -22,4 +22,4 @@ body:
     validations: {required: true}
   - type: input
     id: flags
-    attributes: {label: フラグとバージョン / Flags and version, placeholder: "KANA_SPOKEN | KANA_NUMBERS, 1.0.0"}
+    attributes: {label: フラグとバージョン / Flags and version, placeholder: "KANA_SPOKEN | KANA_NUMBERS, 1.0.1"}
